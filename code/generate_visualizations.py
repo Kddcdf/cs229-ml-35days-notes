@@ -768,6 +768,32 @@ def make_ch03_newton_and_explosion():
     save_clean(fig, "ch03_newton_vs_gd_and_separable_explosion.png")
 
 
+def make_causal_strip(filename, chapter_tag, steps_list):
+    """生成严格水平居中对称的四步因果演进脉络横幅图（替代易报错的 Mermaid 流程图）。"""
+    fig = plt.figure(figsize=(12.2, 2.15))
+    add_outer_card(fig, pad=0.012)
+    ax = fig.add_axes([0.02, 0.04, 0.96, 0.92])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.84, chapter_tag, ha="center", va="center", fontsize=11.5, fontweight="bold", color=C_NAVY)
+
+    cxs = [0.135, 0.378, 0.622, 0.865]
+    palettes = [
+        (C_LIGHT_BLUE, C_BLUE, C_NAVY),
+        (C_LIGHT_GREEN, C_GREEN, C_TEAL),
+        (C_LIGHT_AMBER, C_AMBER, C_DARK_AMBER),
+        (C_LIGHT_VIOLET, C_VIOLET, "#5B21B6"),
+    ]
+    for i, ((t, s), (fc, ec, tc)) in enumerate(zip(steps_list, palettes)):
+        draw_box(ax, cxs[i], 0.39, 0.205, 0.54, t, s, fc=fc, ec=ec, tc=tc, fs=9.8, sub_fs=8.3, lw=1.5)
+        if i < 3:
+            draw_arrow(ax, cxs[i] + 0.110, 0.39, cxs[i + 1] - 0.110, 0.39, color=C_NAVY, lw=1.7)
+
+    save_clean(fig, filename)
+
+
 if __name__ == "__main__":
     make_hero_banner()
     make_ch00_roadmap()
@@ -779,4 +805,34 @@ if __name__ == "__main__":
     make_ch03_framework()
     make_ch03_outlier_and_loss()
     make_ch03_newton_and_explosion()
-    print("All 10 high-DPI figures generated successfully.")
+    make_causal_strip(
+        "ch01_causal_roadmap.png",
+        "第 01 章因果脉络：从监督学习建模闭环到矩阵微积分与工程校验",
+        [
+            ("01 节 · 建模闭环与打包", "四要素寻参闭环\n设计矩阵向量化坍缩"),
+            ("02 节 · 二次型几何地形", "正交谱分解旋转主轴\n条件数与锯齿震荡"),
+            ("03 节 · 矩阵微积分推导", "标量求导形状不变铁律\n一般二次型与迹技巧"),
+            ("04 节 · 工程防坑与校验", "广播静默膨胀避坑\n中心差分 U 型误差"),
+        ],
+    )
+    make_causal_strip(
+        "ch02_causal_roadmap.png",
+        "第 02 章因果脉络：线性回归的优化、几何投影、概率起源与局部非参数化",
+        [
+            ("01 节 · 梯度下降与标准化", "LMS 到 Mini-batch\n步长红线与 Z-score"),
+            ("02 节 · 正规方程几何投影", "样本空间列空间垂足\n奇异破解与尺度陷阱"),
+            ("03 节 · 极大似然概率起源", "高斯噪声导出 MSE\n拉普拉斯导出 MAE"),
+            ("04 节 · 局部加权回归 LWR", "钟形带宽偏差方差权衡\n参数与非参数选型边界"),
+        ],
+    )
+    make_causal_strip(
+        "ch03_causal_roadmap.png",
+        "第 03 章因果脉络：从线性回归分类崩溃到逻辑回归、感知机与二阶牛顿法",
+        [
+            ("01 节 · Sigmoid 与对数几率", "离群点拽偏 OLS 痛点\n对数几率线性拟合本质"),
+            ("02 节 · 交叉熵与 MSE 死锁", "伯努利极大似然防溢出\n消除饱和区梯度死锁"),
+            ("03 节 · 硬阈值感知机对照", "错题驱动法向量旋转\n不可分无限震荡边界"),
+            ("04 节 · 二阶牛顿法与凸性", "海森矩阵证明全局凸\n6 步二次收敛与高维边界"),
+        ],
+    )
+    print("All 13 high-DPI figures generated successfully.")

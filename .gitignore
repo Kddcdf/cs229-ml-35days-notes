@@ -3,8 +3,13 @@ main_notes.pdf
 cs229-linear_algebra_review.pdf
 cs229-probability_review.pdf
 
+# ==================== 本地工作区规则与内部状态文件（仓库内已归入第00章文件夹） ====================
+GEMINI.md
+00_机器学习35天学习总纲与进度档案.md
+
 # ==================== 早期草稿与重复备份目录 ====================
 /chapters/
+/docs/
 /assets/day01_hw.jpg
 每日复习讲义PDF/Day00_机器学习35天学习总纲与导师规范.pdf
 每日复习讲义PDF/template_daily_note.tex
