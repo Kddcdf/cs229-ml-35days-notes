@@ -1,0 +1,237 @@
+\daychapter{Day 03}{从回归到分类：逻辑回归、感知机与二阶牛顿法}{\texttt{main\_notes.pdf} Ch 2 §2.1--2.2, §2.4 (p.21--25, 28--29)}{2026-12-22}
+
+\subsection{开场复盘与本日核心主线：从连续实数预测迈入离散分类}
+
+\begin{intuitionbox}[Day 02 三个薄弱点定向巩固]
+在开启分类模型之前，先夯实前一日随堂答卷暴露的三条工程与理论红线：(1) \textbf{严防数据泄漏与保护截距项}——测试集标准化必须原样复用\textbf{训练集}的均值与标准差（绝不可合并全数据集统计），且带 $L_2$ 正则时须令 \texttt{I\_reg[0, 0] = 0.0} 放过截距项 $\theta_0$；(2) \textbf{OLS 的尺度不变性与正则模型的尺度敏感性}——特征放大 $1000$ 倍时无正则 OLS 预测值 $\hat{y}$ 完全不变，而岭回归因权重缩小千倍导致惩罚项 $\frac{\lambda}{2}(\theta_1/1000)^2$ 缩水百万倍逃脱惩罚，使 $\hat{y}$ 实质改变，故正则化前必先标准化；(3) \textbf{推导细节自检}——$n$ 项独立同分布对数常数累加须乘以 $n$，正规方程解析解是求逆 $(X^\top X)^{-1}$ 而非转置。
+\end{intuitionbox}
+
+前两日解决的都是标签 $y \in \mathbb{R}$ 连续取值的回归任务；从本日开始进入工业界占比极高的\textbf{二分类任务（Binary Classification）}，即 $y \in \{0, 1\}$（如广告点击率预估、金融欺诈拦截、肿瘤良恶性鉴别）。本章沿着一条完整的因果链条层层推进：
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{build_fig/ch03_classification_branch_framework.png}
+\caption{从公共线性打分 $z = \theta^\top x$ 出发的三条演化分支与凸优化求解全景}
+\end{figure}
+
+\subsection[逻辑回归：Sigmoid、对数几率与交叉熵（§2.1）]{逻辑回归：为什么线性回归会崩，以及 Sigmoid 与交叉熵推导（§2.1）}
+
+\subsubsection{痛点引入：为什么不能直接套用线性回归做二分类}
+若强行拿线性回归 $h_\theta(x) = \theta^\top x$ 拟合 $0/1$ 标签并以 $0.5$ 为判别阈值，会遭遇双重崩溃：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{值域越界无概率语义}：线性内积取值于 $(-\infty, +\infty)$，输出 $3.2$ 或 $-1.5$ 无法解释为概率，也无法送入下游广告出价或风险期望公式。
+    \item \textbf{极端正确样本反将决策边界拽歪}：如\textbf{图 \ref{fig:day03_outlier_loss} 左栏}所示，原本良性（$1.0\sim 2.5$）与恶性（$3.5\sim 5.0$）分界清晰位于 $x=3.0$；一旦加入一个直径高达 $x=18$（或 $x=50$）的晚期确定恶性样本（$y=1$），最小二乘为压低该远端样本的巨额平方残差 $(\theta^\top x - 1)^2$，被迫把整条直线向右压平，导致 $h_\theta(x)=0.5$ 阈值点右移越过 $3.64$（$x=50$ 时移至 $3.976$），反而把 $x=3.5$ 的真实恶性患者漏诊为良性。
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{build_fig/ch03_outlier_and_bce_vs_mse.png}
+\caption{远端正确样本拽垮 OLS 边界 vs 逻辑回归稳守正中（左）；错用 MSE 的饱和梯度死锁 vs 交叉熵强推力（右）}
+\label{fig:day03_outlier_loss}
+\end{figure}
+
+\subsubsection{破局映射：Sigmoid 挤压函数、对数几率（Log-odds）与导数恒等式}
+为了给线性打分 $z = \theta^\top x$ 温和封顶，我们在外层套上平滑单调递增的 \textbf{Sigmoid（Logistic）函数}：
+\[
+    h_\theta(x) = g(\theta^\top x) = \frac{1}{1 + e^{-\theta^\top x}} \in (0, 1), \qquad g(z) = \frac{1}{1 + e^{-z}}.
+\]
+它具备三条核心几何与统计性质：
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{两端饱和抗离群点与中心对称}：$z \to +\infty$ 时 $g(z) \to 1$，$z \to -\infty$ 时 $g(z) \to 0$，远端正确样本误差趋近于 $0$，绝不干扰中间边界；且恒满足 $g(0)=0.5$ 与 $1 - g(z) = g(-z)$。
+    \item \textbf{线性决策边界}：以 $p = h_\theta(x) \ge 0.5$ 判为正类等价于 $\theta^\top x \ge 0$，故切分特征空间的决策边界 $\theta^\top x = 0$ 依然是一个\textbf{线性超平面}。
+    \item \textbf{为何名为逻辑“回归”却做分类}：由 $p = \frac{1}{1+e^{-\theta^\top x}}$ 反解得 $\frac{p}{1-p} = e^{\theta^\top x}$，两边取自然对数得：
+    \[
+        \ln\frac{p}{1 - p} = \theta^\top x.
+    \]
+    其中 $\frac{p}{1-p}$ 称为\textbf{几率（Odds）}，$\ln\frac{p}{1-p} \in (-\infty, +\infty)$ 称为\textbf{对数几率（Log-odds / Logit）}。逻辑回归本质上是用线性回归模型 $\theta^\top x$ 去拟合样本正类概率的对数几率。
+\end{itemize}
+
+\begin{mathbox}[零跳步证明：Sigmoid 导数自表达恒等式 $g'(z) = g(z)(1 - g(z))$]
+对 $g(z) = (1 + e^{-z})^{-1}$ 应用复合函数链式法则，并对分子做“加 $1$ 再减 $1$”配凑：
+\[
+\begin{aligned}
+    g'(z) &= -1 \cdot (1 + e^{-z})^{-2} \cdot (-e^{-z}) = \frac{e^{-z}}{(1 + e^{-z})^2} \\
+    &= \frac{1}{1 + e^{-z}} \cdot \frac{(1 + e^{-z}) - 1}{1 + e^{-z}}
+    = \frac{1}{1 + e^{-z}}\left(1 - \frac{1}{1 + e^{-z}}\right)
+    = g(z)\big(1 - g(z)\big).
+\end{aligned}
+\]
+由二次函数性质知，$g'(z)$ 在 $z=0$（$g=0.5$）处取全局最大值 $\frac{1}{4}$；当 $|z| \to +\infty$ 进入两端平坦饱和区时，$g(z)$ 趋近 $0$ 或 $1$，导数 $g'(z)$ 呈指数级衰减趋近于 $0$。
+\end{mathbox}
+
+\subsubsection{伯努利极大似然导出二元交叉熵（BCE）、防溢出恒等式与梯度相消}
+假设给定特征 $x$ 后，二元标签 $y \in \{0, 1\}$ 服从成功概率为 $h_\theta(x)$ 的\textbf{伯努利分布}：$P(y=1\mid x;\theta) = h_\theta(x)$，$P(y=0\mid x;\theta) = 1 - h_\theta(x)$。用指数开关合并写作 $p(y\mid x;\theta) = (h_\theta(x))^y (1 - h_\theta(x))^{1-y}$。对 $n$ 条独立同分布样本取对数似然 $\ell(\theta)$，再取负号除以 $n$ 即得\textbf{平均二元交叉熵损失（BCE）}：
+\[
+    \ell(\theta) = \sum_{i=1}^{n}\Big[y^{(i)}\ln h_\theta(x^{(i)}) + (1 - y^{(i)})\ln\big(1 - h_\theta(x^{(i)})\big)\Big], \qquad J(\theta) = -\frac{1}{n}\ell(\theta).
+\]
+
+\begin{mathbox}[原书 Remark 2.1.1 防溢出恒等式与梯度分母完美相消推导]
+\begin{enumerate}[leftmargin=1.6em, itemsep=4pt]
+    \item \textbf{Logit 防溢出恒等变形}：记单样本线性打分 $t = \theta^\top x$，代入 $h_\theta(x) = \frac{1}{1+e^{-t}}$ 与 $1 - h_\theta(x) = \frac{1}{1+e^t}$ 得原书 Logistic Loss：
+    \[
+        \ell_{\text{logistic}}(t, y) = y\ln(1 + e^{-t}) + (1 - y)\ln(1 + e^t).
+    \]
+    为避免 $|t|$ 过大（如 $t = 1000$）时 $e^t$ 浮点上溢为 \texttt{inf}，利用 $\ln(1 + e^u) = u + \ln(1 + e^{-u})$ 分 $t \ge 0$ 与 $t < 0$ 合并，得到工业框架（如 PyTorch \texttt{BCEWithLogitsLoss}）底层的绝对防溢出公式：
+    \[
+        \ell_{\text{logistic}}(t, y) = \max(t, 0) - t y + \ln\big(1 + e^{-|t|}\big),
+    \]
+    其中指数 $-|t| \le 0$ 恒成立，$e^{-|t|} \in (0, 1]$ 永不发生上溢。
+    \item \textbf{一阶梯度零跳步求导}：对单样本负对数似然 $-\ell(\theta)$（记 $z = \theta^\top x$）关于 $\theta_j$ 求偏导：
+    \[
+    \begin{aligned}
+        \frac{\partial (-\ell)}{\partial \theta_j}
+        &= -\left(\frac{y}{g(z)} - \frac{1 - y}{1 - g(z)}\right)\cdot g'(z)\cdot \frac{\partial z}{\partial \theta_j} \\
+        &= -\frac{y\big(1 - g(z)\big) - (1 - y)g(z)}{g(z)\big(1 - g(z)\big)} \cdot \Big[g(z)\big(1 - g(z)\big)\Big] \cdot x_j
+        = \big(h_\theta(x) - y\big) x_j.
+    \end{aligned}
+    \]
+    对数求导的分母 $g(z)(1-g(z))$ 与 Sigmoid 导数精准抵消，汇总 $n$ 条样本得矩阵梯度：
+    \[
+        \nabla_\theta J(\theta) = \frac{1}{n}\sum_{i=1}^{n}\big(h_\theta(x^{(i)}) - y^{(i)}\big)x^{(i)} = \frac{1}{n}X^\top(h - \vec{y}) \in \mathbb{R}^{(d+1)\times 1}.
+    \]
+\end{enumerate}
+\end{mathbox}
+
+\begin{interviewbox}[大厂一面必考两连问：为何不能用 MSE 损失，线性可分无正则会有何后果]
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{为什么逻辑回归不能用均方误差（MSE）？} 双重致命原因：一是复合 Sigmoid 后平方损失曲面变为\textbf{非凸地形}，充满平坦高原与局部极小陷阱；二是单样本 MSE 对打分 $z$ 的梯度为 $\frac{\partial \ell_{\text{MSE}}}{\partial z} = (p - y)p(1 - p)$，比交叉熵多乘了一个饱和导数因子 $p(1-p)$。当模型\textbf{极度自信却完全预测错误}（如 $y=1, z=-5, p\approx 0.0067$）时，BCE 梯度模长高达 $0.9933$ 强力纠错，而 MSE 梯度坍缩至 $0.0066$（衰减 $150$ 倍，见\textbf{图 \ref{fig:day03_outlier_loss} 右栏}），陷入“错得越重、改得越慢”的\textbf{梯度消失死锁}。
+    \item \textbf{训练数据完全线性可分且不加正则项时，MLE 会发生什么？} 若存在 $\theta_0$ 完美分开正负样本，将其同向放大 $\theta = c\theta_0$（$c \to +\infty$）会使所有正例概率逼近 $1$、负例逼近 $0$，交叉熵单调递减趋近于 $0$ 但在有限空间内无驻点。结果梯度下降会把权重模长 $\|\theta\|_2$ 推向 $+\infty$（\textbf{权重爆炸}），导致测试集极端过拟合与数值溢出。加入 \textbf{$L_2$ 正则项 $\frac{\lambda}{2}\|\theta_{1:d}\|_2^2$} 后，二次惩罚将其稳稳锁定在唯一有限最优解处。
+\end{enumerate}
+\end{interviewbox}
+
+\subsection{硬阈值对照：感知机学习算法（Perceptron, §2.2）}
+
+将平滑 Sigmoid 退化为硬阶跃函数 $g(z) = \mathbb{I}[z \ge 0] \in \{0, 1\}$，沿用同形在线更新规则 $\theta \leftarrow \theta + \alpha(y^{(i)} - h_\theta(x^{(i)}))x^{(i)}$，即得经典的\textbf{感知机算法}。分类正确时误差为 $0$ 不更新；正例漏判为负时 $\theta_{\text{new}} = \theta + \alpha x^{(i)}$ 使内积增大 $\alpha\|x^{(i)}\|_2^2$（将超平面法向量拉向该正例）；负例误判为正时减去 $\alpha x^{(i)}$ 将法向量推离该负例。
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.32}
+\small
+\begin{tabular}{@{} >{\bfseries}p{2.6cm} p{5.8cm} p{6.6cm} @{}}
+\toprule
+对比维度 & 感知机（Perceptron） & 逻辑回归（Logistic Regression） \\
+\midrule
+激活与概率语义 & 硬阶跃 $\mathbb{I}[z\ge 0] \in \{0,1\}$，无概率解释、非 MLE 导出 & 平滑 Sigmoid $\in (0,1)$，源自伯努利极大似然概率建模 \\
+线性可分数据表现 & 有限步收敛至 $0$ 错，但分界线\textbf{不唯一}（依赖遍历顺序） & 无正则权重趋向无穷；加极弱 $L_2$ 正则后收敛至\textbf{唯一全局最优} \\
+线性不可分表现 & \textbf{永不收敛}，参数在错分噪声点间无限期剧烈震荡 & \textbf{始终稳定收敛}至交叉熵全局凸碗的唯一极小值点 \\
+\bottomrule
+\end{tabular}
+\caption{感知机与逻辑回归核心数学性质及收敛边界对照}
+\end{table}
+
+\subsection[二阶优化：牛顿法与逻辑回归全局凸性证明（§2.4）]{二阶优化神器：牛顿法（Newton-Raphson）、海森矩阵与全局凸性证明（§2.4）}
+
+逻辑回归驻点方程 $X^\top(g(X\theta) - \vec{y}) = \mathbf{0}$ 为非线性超越方程，无闭式解析解。\textbf{牛顿法}从一维切线求根 $\theta^{(t+1)} = \theta^{(t)} - f(\theta^{(t)})/f'(\theta^{(t)})$ 出发，令 $f = J'$ 转化为求极值驻点 $\theta^{(t+1)} = \theta^{(t)} - J'(\theta^{(t)})/J''(\theta^{(t)})$（注：最大化 $\ell(\theta)$ 与最小化 $J(\theta)$ 公式均为减号，因负号在分子分母同步抵消）。推广至多维参数空间，等价于在 $\theta^{(t)}$ 处用二阶泰勒展开构造局部二次抛物碗并一步跳至碗底（在逻辑回归中特称 \textbf{Fisher Scoring} 或 \textbf{IRLS}）：
+\[
+    \theta^{(t+1)} = \theta^{(t)} - H^{-1}\nabla_\theta J\big(\theta^{(t)}\big).
+\]
+
+\begin{mathbox}[填平原书留白：零跳步推导逻辑回归海森矩阵与全局凸性严格证明]
+对一阶梯度第 $j$ 分量 $\frac{\partial J(\theta)}{\partial \theta_j} = \frac{1}{n}\sum_{i=1}^n \big(g(\theta^\top x^{(i)}) - y^{(i)}\big)x_j^{(i)}$ 再关于 $\theta_k$ 求偏导：
+\[
+    H_{jk} = \frac{\partial^2 J(\theta)}{\partial \theta_j \partial \theta_k}
+    = \frac{1}{n}\sum_{i=1}^{n} g'\big(\theta^\top x^{(i)}\big) x_k^{(i)} x_j^{(i)}
+    = \frac{1}{n}\sum_{i=1}^{n} \underbrace{h^{(i)}\big(1 - h^{(i)}\big)}_{w^{(i)} \in (0, 0.25]} x_j^{(i)} x_k^{(i)}.
+\]
+记对角矩阵 $D = \operatorname{diag}\big(w^{(1)}, \dots, w^{(n)}\big)$，对比矩阵乘法展开即得海森矩阵闭式解：
+\[
+    H = \nabla_\theta^2 J(\theta) = \frac{1}{n} X^\top D X.
+\]
+\textbf{全局凸性证明}：对任意非零向量 $v \in \mathbb{R}^{d+1}$，考察二次型：
+\[
+    v^\top H v = \frac{1}{n} v^\top X^\top D X v = \frac{1}{n}(Xv)^\top D (Xv) = \frac{1}{n}\sum_{i=1}^{n} \underbrace{h^{(i)}\big(1 - h^{(i)}\big)}_{> 0}\cdot \underbrace{\big(v^\top x^{(i)}\big)^2}_{\ge 0} \ge 0.
+\]
+故 $H \succeq 0$ 在全空间处处成立，严格证明\textbf{逻辑回归交叉熵损失为全局凸函数，绝无局部最优陷阱}；加入 $L_2$ 正则 $\lambda I_{\text{reg}}$ 后进一步确保海森矩阵正定可逆。
+\end{mathbox}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{build_fig/ch03_newton_vs_gd_and_separable_explosion.png}
+\caption{牛顿法 6 步直达机器精度的二次收敛实测对比 BGD（左）；线性可分数据上无正则权重爆炸与 $L_2$ 正则锁定（右）}
+\end{figure}
+
+\begin{interviewbox}[面试高频追问：牛顿法 6 步收敛到 $10^{-16}$，为何百万维 CTR 与百亿大模型不用它]
+牛顿法拥有\textbf{二次收敛}速度（误差每步平方缩减，小数点后有效零位数每步翻倍），但单步构造 $(d+1)\times(d+1)$ 海森矩阵耗时 \textbf{$O(nd^2)$}、占内存 \textbf{$O(d^2)$}，解方程组 $H\Delta = \nabla J$ 耗时 \textbf{$O(d^3)$}。低维场景（$d \le 10^3$）毫秒级完胜梯度下降；但在百万维稀疏 CTR（$d = 10^6$）或百亿参数大模型（$P = 10^{10}$）中，$O(P^2)$ 海森显存高达数万亿 GB 物理不可存，必须采用单步时间与显存均为线性的 \textbf{$O(Bd)$ 一阶随机优化器（Mini-batch SGD / AdamW）}。
+\end{interviewbox}
+
+\subsection{零门槛保姆级 \texttt{NumPy} 极简手撕代码与实测验证}
+
+\begin{codenotebox}[零门槛保姆级函数与工程防坑词典]
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{分段掩码 \texttt{pos\_mask = z >= 0.0}}：将正负数拆开分别计算 $1/(1+e^{-z})$ 与 $e^z/(1+e^z)$，所有指数均 $\le 0$，输入 $\pm 1000$ 零溢出警告（切勿用 \texttt{np.where}，其会预先计算两分支仍触发溢出警告）。
+    \item \textbf{\texttt{np.maximum(z, 0.0)} 与 \texttt{np.log1p(u)}}：逐元素取较大值并高精度计算 $\ln(1+u)$，实现防溢出交叉熵。
+    \item \textbf{列广播 \texttt{X\_aug * w} 替代对角阵 \texttt{np.diag(w)}}：此处 \texttt{w} 为 \texttt{(n, 1)} 二维列向量，若误调 \texttt{np.diag(w)} 会变成提取主对角线（长度 1）引发维度崩溃；用广播逐行缩放既防错又把内存从 $O(n^2)$ 降至 $O(nd)$。
+\end{itemize}
+\end{codenotebox}
+
+\begin{lstlisting}[caption={Day 03 极简保姆级 \texttt{NumPy} 逻辑回归（BGD vs 二阶牛顿法）与感知机核心实现}]
+import numpy as np
+
+
+def sigmoid(z):
+    """分段布尔掩码数值稳定 Sigmoid：任意极端正负输入均无 exp 上溢风险"""
+    z = np.asarray(z, dtype=np.float64)
+    out = np.zeros_like(z)
+    pos = z >= 0.0
+    neg = ~pos
+    out[pos] = 1.0 / (1.0 + np.exp(-z[pos]))             # z >= 0 时 -z <= 0
+    ez = np.exp(z[neg])                                  # z < 0 时 z < 0
+    out[neg] = ez / (1.0 + ez)
+    return out
+
+
+def bce_loss(X_aug, y, theta, reg_lambda=0.0):
+    """基于防溢出 Logit 恒等式的平均二元交叉熵（L2 正则放过截距 theta[0]）"""
+    z = X_aug @ theta                                    # Shape: (n, 1)
+    per_sample = np.maximum(z, 0.0) - z * y + np.log1p(np.exp(-np.abs(z)))
+    reg = 0.5 * reg_lambda * float(np.sum(theta[1:] ** 2))
+    return float(np.mean(per_sample)) + reg
+
+
+def fit_logistic_newton(X_aug, y, max_iter=20, tol=1e-10, reg_lambda=1e-2):
+    """二阶牛顿法（Fisher Scoring / IRLS）求解逻辑回归"""
+    n, d_aug = X_aug.shape
+    theta = np.zeros((d_aug, 1), dtype=np.float64)
+    I_reg = np.eye(d_aug, dtype=np.float64)
+    I_reg[0, 0] = 0.0                                    # 工程规范：不惩罚截距项
+    for _ in range(max_iter):
+        p = sigmoid(X_aug @ theta)                       # Shape: (n, 1)
+        grad = (X_aug.T @ (p - y)) / n + reg_lambda * (I_reg @ theta)
+        if float(np.linalg.norm(grad)) < tol:
+            break
+        w = p * (1.0 - p)                                # 局部曲率权重, Shape: (n, 1)
+        H = (X_aug.T @ (X_aug * w)) / n + reg_lambda * I_reg  # Shape: (d+1, d+1)
+        theta = theta - np.linalg.solve(H, grad)         # 求解 H * step = grad
+    return theta
+
+
+def fit_perceptron(X_aug, y, lr=0.1, epochs=30):
+    """经典感知机在线学习算法（硬阶跃激活 g(z) = I[z >= 0]）"""
+    n, d_aug = X_aug.shape
+    theta = np.zeros((d_aug, 1), dtype=np.float64)
+    for _ in range(epochs):
+        mistakes = 0
+        for i in range(n):
+            x_i = X_aug[i : i + 1].T                     # 保二维切片转置 (d+1, 1)
+            y_hat = 1.0 if float((theta.T @ x_i).item()) >= 0.0 else 0.0
+            err = float(y[i, 0]) - y_hat
+            if err == 1.0 or err == -1.0:
+                theta = theta + lr * err * x_i
+                mistakes += 1
+        if mistakes == 0:
+            break
+    return theta
+\end{lstlisting}
+
+\textbf{沙盒零警告实测结果摘要}：(1) 含 $x=50.0$ 极端正样本的一维数据（真实分界 $2.5\sim 3.5$）上，OLS 阈值漂移至 $3.976$（准确率跌至 $88.9\%$），逻辑回归稳居 $3.000$（准确率 $100.0\%$）；(2) 标准化二维数据（$n=300$）上，BGD 跑 $600$ 步梯度范数至 $8.14\times 10^{-8}$，牛顿法仅用 \textbf{$6$ 步}即以二次收敛速度（$3.33\times 10^{-1} \to 2.09\times 10^{-3} \to 2.67\times 10^{-5} \to 4.45\times 10^{-9} \to 1.17\times 10^{-16}$）直抵机器精度，参数最大绝对差 $1.45\times 10^{-6}$；(3) 线性可分数据上感知机第 2 轮即收敛至 $0$ 错，无正则逻辑回归迭代 $50/500/3000$ 步时 $\|\theta\|_2$ 持续膨胀（$2.634 \to 4.330 \to 5.781$），加 $L_2$ 正则（$0.05$）后稳锁于 $1.807$。
+
+\subsection{Day 03 随堂分层水平检验习题（待提交答卷后合入精批）}
+
+\begin{homeworkbox}[Day 03 随堂水平检验四道分层题（提交答卷后在此归档原图与逐题精批）]
+\begin{enumerate}[leftmargin=1.6em, itemsep=4pt]
+    \item \textbf{直觉与费曼复述题}：(1) 用平白语言解释二分类中强行使用“Sigmoid + 均方误差 MSE”为何在预测极度自信却完全预测错误时陷入“梯度消失死锁”，换成二元交叉熵（BCE）为何能根除该问题；(2) 结合对数几率（Log-odds）解释逻辑回归为何名为“回归”实做分类，并说明其决策边界是线性还是非线性。
+    \item \textbf{核心公式无跳步推导题}：(1) 对单样本 Logit 损失 $\ell_{\text{logistic}}(t, y) = y\ln(1+e^{-t}) + (1-y)\ln(1+e^t)$ 零跳步求关于 $t$ 的一阶与二阶导数；(2) 据此证明 $J(\theta) = \frac{1}{n}\sum_{i=1}^n \ell_{\text{logistic}}(\theta^\top x^{(i)}, y^{(i)})$ 的海森矩阵为 $H = \frac{1}{n}X^\top D X$ 并证明 $J(\theta)$ 全局凸。
+    \item \textbf{\texttt{NumPy} 代码排错题}：针对直接计算 \texttt{1/(1+np.exp(-z))} 与 \texttt{np.log(p)}、对二维列向量 \texttt{p} 直接调用 \texttt{W = np.diag(p*(1-p))} 以及用 \texttt{lam * theta} 与 \texttt{np.linalg.inv(H)} 惩罚截距项的 7 行代码，逐一指出 3 处致命 Bug、运行后果并写出标准修复代码。
+    \item \textbf{算法岗面试真题追问}：(1) 完全线性可分数据送入无正则逻辑回归做 MLE 训练，随迭代趋向无穷 $\|\theta\|_2$ 会发生什么现象及如何用 $L_2$ 正则化解；(2) 定量对比单步时间与空间复杂度，解释为何百万维 CTR 与百亿参数大模型不用 6 步收敛的纯牛顿法而坚持用一阶随机优化器。
+\end{enumerate}
+\end{homeworkbox}

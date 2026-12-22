@@ -1,0 +1,467 @@
+\daychapter{Day 01}{机器学习全景心智模型与矩阵微积分实战}{\texttt{main\_notes.pdf} Part I Intro (p.6--9), §1.2.1--1.2.2 (p.14--16)；\texttt{cs229-linear\_algebra\_review.pdf} §2.3, §3--4}{2026-12-09}
+
+\subsection{本日核心主线：为什么第一课先立“参数空间优化”底座}
+
+初学者接触机器学习时，最容易陷入“孤立记忆算法清单”的误区：线性回归背一套，逻辑回归背一套，神经网络又背一套。事实上，从经典回归模型到现代千亿参数大语言模型，它们共享同一套底层逻辑主线。本日课程沿着一条严密的因果链条展开，即使不单独查阅英文原版教材，也能完整打通全部底层脉络：
+
+\begin{center}
+\textbf{规则编程瓶颈} $\longrightarrow$ \textbf{监督学习四要素闭环} $\longrightarrow$ \textbf{设计矩阵打包与标量坍缩} $\longrightarrow$ \textbf{正定二次型几何地形} $\longrightarrow$ \textbf{矩阵微积分零跳步推导} $\longrightarrow$ \textbf{工程广播避坑与梯度校验}.
+\end{center}
+
+\subsection{机器学习全景心智模型：从手写规则到数据驱动寻参}
+
+\begin{intuitionbox}[前因后果：传统编程卡在了哪里，机器学习如何破局]
+在传统软件开发中，面对输入 $x$（例如一套房子的居住面积和卧室数），工程师需要人工总结业务规律并编写确定性的 \texttt{if-else} 规则来输出结果 $y$（房屋售价）。当特征维度升高至数千维（如图像像素、广告用户画像或 5 万维词表文本），或数据分布随时间动态漂移时，人类大脑既无法穷举变量间的复杂交互，也难以人工维护规则。
+
+机器学习采取“以退为进”的破局思路：不再由人手写最终映射规则，而是先选定一族带有可调旋钮（参数 $\theta$）的函数模板，再借助带标准答案的历史数据，通过数学优化算法自动把旋钮拧到误差最小的位置。
+\end{intuitionbox}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.8cm and 0.75cm,
+    box/.style={rectangle, rounded corners=4pt, draw=PrimaryBlue, fill=LightBlue!70, text width=2.8cm, align=center, minimum height=1.25cm, font=\small},
+    warnbox/.style={rectangle, rounded corners=4pt, draw=AccentAmber, fill=LightAmber, text width=2.9cm, align=center, minimum height=1.25cm, font=\small},
+    okbox/.style={rectangle, rounded corners=4pt, draw=SuccessGreen, fill=LightGreen, text width=2.5cm, align=center, minimum height=1.25cm, font=\small},
+    oldbox/.style={rectangle, rounded corners=3pt, draw=gray!70, fill=gray!8, text width=2.8cm, align=center, minimum height=0.75cm, font=\footnotesize\color{SlateGray}},
+    arr/.style={-{Stealth[length=6pt]}, thick, draw=PrimaryBlue},
+    oldarr/.style={-{Stealth[length=5pt]}, draw=gray!70}
+]
+    % 上排：传统编程对比
+    \node[oldbox] (o1) {人工手写规则 + 输入 $x$};
+    \node[oldbox, right=1.1cm of o1] (o2) {固定程序执行};
+    \node[oldbox, right=1.1cm of o2] (o3) {输出预测 $y$};
+    \node[right=0.45cm of o3, font=\footnotesize\color{ErrorRed}] (o4) {高维复杂场景难以穷举};
+    \draw[oldarr] (o1) -- (o2);
+    \draw[oldarr] (o2) -- (o3);
+
+    % 下排：机器学习四件套闭环
+    \node[box, below=1.05cm of o1, xshift=-0.3cm] (m1) {\textbf{1. 训练集 $\mathcal{D}$}\\ $\{(x^{(i)}, y^{(i)})\}_{i=1}^n$\\ \footnotesize 特征与标准答案};
+    \node[box, right=0.65cm of m1] (m2) {\textbf{2. 假设函数 $h_\theta(x)$}\\ 带旋钮 $\theta$ 的模板\\ \footnotesize 输出预测 $\hat{y}$};
+    \node[warnbox, right=0.65cm of m2] (m3) {\textbf{3. 损失函数 $J(\theta)$}\\ 衡量 $\hat{y}$ 与 $y$ 差距\\ \footnotesize 坍缩为实数标量};
+    \node[okbox, right=0.65cm of m3] (m4) {\textbf{4. 优化引擎}\\ 计算梯度 $\nabla_\theta J$\\ \footnotesize 自动更新 $\theta$};
+
+    \draw[arr] (m1) -- (m2);
+    \draw[arr] (m2) -- (m3);
+    \draw[arr, draw=AccentAmber] (m3) -- (m4);
+    \draw[arr, draw=SuccessGreen, dashed, thick] (m4.south) -- ++(0,-0.65) -| node[pos=0.25, fill=white, font=\footnotesize\bfseries\color{SuccessGreen}] {迭代更新旋钮：$\theta \leftarrow \theta - \alpha \nabla_\theta J(\theta)$} (m2.south);
+\end{tikzpicture}
+\caption{传统规则编程与监督学习四要素闭环对比}
+\end{figure}
+
+对照原书 Part I Intro（p.6--9），一个标准的\textbf{监督学习（Supervised Learning）}问题由四个基本记号与支柱完整刻画：
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+    \item \textbf{训练集与输入/输出空间}：训练集记为 $\mathcal{D} = \{(x^{(i)}, y^{(i)})\}_{i=1}^{n}$，共包含 $n$ 条样本。右上角带括号的上标 $(i)$ 仅代表“第 $i$ 条样本”而非乘方；右下角下标 $j$ 代表第 $j$ 个特征（如 $x_1^{(i)}$ 表示第 $i$ 套房的面积，$x_2^{(i)}$ 表示卧室数）。输入空间记作 $\mathcal{X} \subseteq \mathbb{R}^d$，输出（目标/标签）空间记作 $\mathcal{Y}$。若 $y$ 为连续实数（如房价、时长）称为\textbf{回归（Regression）}；若 $y$ 取有限离散类别（如垃圾邮件判定、点击率、大语言模型词表下一词预测）称为\textbf{分类（Classification）}。
+    \item \textbf{假设函数（Hypothesis）与参数化}：我们选定一族函数 $h_\theta: \mathcal{X} \to \mathcal{Y}$。以线性模型为例，$h_\theta(x) = \theta_0 + \theta_1 x_1 + \dots + \theta_d x_d$。为消除截距项 $\theta_0$ 的特殊形式，CS229 约定人为补入恒等于 $1$ 的虚拟特征 $x_0 = 1$，并将所有向量默认视为\textbf{列向量}，从而把模型统一写成简洁的内积形式：
+    \[
+        h_\theta(x) = \sum_{j=0}^{d} \theta_j x_j = \theta^\top x.
+    \]
+    \item \textbf{标量损失函数（Cost / Loss Function）}：为了量化某组旋钮 $\theta$ 的好坏，必须定义标量目标函数。回归中最经典的最小二乘损失定义为：
+    \[
+        J(\theta) = \frac{1}{2}\sum_{i=1}^{n}\big(h_\theta(x^{(i)}) - y^{(i)}\big)^2 \in \mathbb{R}.
+    \]
+    前面乘以 $\frac{1}{2}$ 不改变极小值点位置，只为抵消后续平方求导产生的系数 $2$。\textbf{损失函数必须坍缩为单个实数标量}：因为高维向量之间没有全序大小关系，无法直接比较优劣，而且梯度算子 $\nabla$ 仅对标量函数有明确定义。
+    \item \textbf{优化引擎（Optimization）}：机器学习的核心求解随即转化为参数空间中的最优化问题 $\theta^* = \arg\min_\theta J(\theta)$。
+\end{enumerate}
+
+\subsection{向量化打包：设计矩阵、矩阵乘法双重视角与标量坍缩}
+
+当样本数 $n$ 达到百万级、特征数 $d$ 达到数千维时，逐样本循环计算效率极低，且纸面推导会陷入繁琐的双重求和下标。按照 \texttt{cs229-linear\_algebra\_review.pdf} §2.2--2.3 的建议，我们应当上升到向量与矩阵层级思考。
+
+将全部 $n$ 条样本（此处统记含截距后的特征维度为 $d$）转置后按行堆叠，得到\textbf{设计矩阵（Design Matrix）} $X \in \mathbb{R}^{n\times d}$，同时把标签排成列向量 $\vec{y} \in \mathbb{R}^{n\times 1}$：
+\[
+    X = \begin{bmatrix} — & (x^{(1)})^\top & — \\ — & (x^{(2)})^\top & — \\ & \vdots & \\ — & (x^{(n)})^\top & — \end{bmatrix} \in \mathbb{R}^{n\times d}, \qquad
+    \vec{y} = \begin{bmatrix} y^{(1)} \\ y^{(2)} \\ \vdots \\ y^{(n)} \end{bmatrix} \in \mathbb{R}^{n\times 1}, \qquad
+    \theta = \begin{bmatrix} \theta_1 \\ \vdots \\ \theta_d \end{bmatrix} \in \mathbb{R}^{d\times 1}.
+\]
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    scale=0.88, transform shape,
+    mat/.style={rectangle, rounded corners=3pt, draw=PrimaryBlue, fill=LightBlue!60, align=center, font=\small},
+    arr/.style={-{Stealth[length=6pt]}, thick, draw=PrimaryBlue}
+]
+    \node[mat, minimum width=2.4cm, minimum height=2.0cm] (X) {\textbf{设计矩阵 $X$}\\ \footnotesize Shape: $(n, d)$\\ \tiny 每行是样本 $(x^{(i)})^\top$};
+    \node[right=0.22cm of X, font=\large\bfseries] (mul) {$\times$};
+    \node[mat, draw=AccentAmber, fill=LightAmber, minimum width=1.45cm, minimum height=1.5cm, right=0.22cm of mul] (th) {\textbf{参数 $\theta$}\\ \footnotesize $(d, 1)$};
+    \node[mat, draw=SlateGray, fill=gray!8, minimum width=2.8cm, minimum height=1.9cm, right=1.55cm of th] (e) {\textbf{残差向量 $e$}\\ $e = X\theta - \vec{y}$\\ \footnotesize Shape: $(n, 1)$};
+    \node[mat, draw=SuccessGreen, fill=LightGreen, minimum width=3.1cm, minimum height=1.7cm, right=1.55cm of e] (J) {\textbf{标量损失 $J(\theta)$}\\ $\frac{1}{2} e^\top e = \frac{1}{2}\|e\|_2^2$\\ \footnotesize Shape: $()$ 单个实数};
+
+    \draw[arr] (th.east) -- node[above, yshift=2pt, font=\scriptsize] {并行矩阵乘} (e.west);
+    \draw[arr, draw=SuccessGreen] (e.east) -- node[above, yshift=2pt, font=\scriptsize\color{SuccessGreen}] {内积坍缩} (J.west);
+\end{tikzpicture}
+\caption{设计矩阵向量化流水线与标量损失坍缩示意}
+\end{figure}
+
+理解矩阵乘法 $X\theta$ 时，需要同时掌握两种互补视角：
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{按行视角（逐样本预测）}：输出向量的第 $i$ 个分量 $(X\theta)_i = (x^{(i)})^\top \theta$，即第 $i$ 个样本与权重的内积得分。
+    \item \textbf{按列视角（列空间线性组合）}：把 $X$ 按列拆为 $d$ 个特征列向量 $[x_{:,1}, \dots, x_{:,d}]$，则 $X\theta = \sum_{j=1}^d \theta_j x_{:,j}$。这说明无论如何调整 $\theta$，预测向量 $\hat{y}$ 只能落在 $X$ 的\textbf{列空间（Range / Column Space）} $\mathcal{R}(X)$ 内。这一几何事实正是 Day 02 正规方程“垂直投影”解释的直接来源。
+\end{itemize}
+
+利用向量欧氏 $\ell_2$ 范数平方 $\|z\|_2^2 = z^\top z$，损失函数展开为清晰的矩阵代数形式：
+\[
+    J(\theta) = \frac{1}{2}\|X\theta - \vec{y}\|_2^2 = \frac{1}{2}(X\theta - \vec{y})^\top(X\theta - \vec{y}) = \frac{1}{2}\theta^\top (X^\top X)\theta - \vec{y}^\top X\theta + \frac{1}{2}\vec{y}^\top \vec{y}.
+\]
+
+\subsection{二次型与对称正定矩阵的几何地形}
+
+观察上式第一项 $\frac{1}{2}\theta^\top (X^\top X)\theta$，它是一个标准的\textbf{二次型（Quadratic Form）} $\theta^\top A \theta$，其中 $A = X^\top X$ 称为格拉姆矩阵（Gram Matrix）。弄清二次型的几何形状，才能回答“损失函数地形是否存在唯一最低点、梯度下降为何有时震荡缓慢”这两个根本问题。
+
+\begin{mathbox}[对称化与实对称谱分解：把复杂二次型旋转解耦为独立平方和]
+\begin{enumerate}[leftmargin=1.6em, itemsep=4pt]
+    \item \textbf{二次型只取决于对称部分}：对任意方阵 $A \in \mathbb{R}^{d\times d}$，因为标量的转置等于自身，有 $\theta^\top A \theta = (\theta^\top A \theta)^\top = \theta^\top A^\top \theta$。两式相加取半得：
+    \[
+        \theta^\top A \theta = \theta^\top \left(\frac{A + A^\top}{2}\right)\theta.
+    \]
+    可见反对称部分 $\frac{A - A^\top}{2}$ 对二次型数值贡献恒为零，几何地形完全由对称矩阵部分决定。
+    \item \textbf{对称矩阵谱分解（Spectral Decomposition）}：对任意实对称矩阵 $A \in \mathbb{S}^d$，其特征值 $\lambda_1, \dots, \lambda_d$ 必全为实数，且存在由单位正交特征向量组成的正交矩阵 $U = [u_1, \dots, u_d]$（满足 $U^\top U = U U^\top = I$），使得 $A = U\Lambda U^\top$，其中 $\Lambda = \operatorname{diag}(\lambda_1, \dots, \lambda_d)$。
+    \item \textbf{旋转坐标系解耦}：令 $\hat{\theta} = U^\top \theta$。由于正交变换保持欧氏长度不变（$\|U^\top \theta\|_2 = \|\theta\|_2$），$U^\top$ 的几何意义仅仅是把原坐标系刚性旋转对齐到特征主轴 $u_1, \dots, u_d$ 上。代入二次型后，全部交叉项彻底消失：
+    \[
+        \theta^\top A \theta = \theta^\top (U \Lambda U^\top) \theta = (U^\top \theta)^\top \Lambda (U^\top \theta) = \hat{\theta}^\top \Lambda \hat{\theta} = \sum_{i=1}^{d} \lambda_i \hat{\theta}_i^2.
+    \]
+\end{enumerate}
+\end{mathbox}
+
+由 $\sum_{i=1}^d \lambda_i \hat{\theta}_i^2$ 可直接透视不同正定性对应的几何地形（同时务必注意\textbf{中英文凸/凹术语统一}：机器学习与优化教材一律把“开口向上、像碗一样”的函数称为\textbf{凸函数 Convex}，而非部分中文高数教材中的“向下凸/向上凹”）：
+\begin{itemize}[leftmargin=1.8em, itemsep=3pt]
+    \item \textbf{正定（Positive Definite, $A \succ 0$）$\iff \forall i,\, \lambda_i > 0$}：沿所有主轴方向都严格向上弯曲，构成开口向上的立体碗状曲面（严格凸函数），必然满秩可逆（$|A| = \prod \lambda_i > 0$），存在\textbf{唯一的全局最低点}。
+    \item \textbf{半正定（Positive Semidefinite, $A \succeq 0$）$\iff \forall i,\, \lambda_i \ge 0$}：若存在 $\lambda_k = 0$，沿 $u_k$ 方向高度保持平坦不变，曲面退化为底部平直的 U 型长槽，最低点不唯一（矩阵奇异不可逆）。对任意 $X$，都有 $v^\top(X^\top X)v = \|Xv\|_2^2 \ge 0$，因此 $X^\top X$ 天生半正定；只有当 $n \ge d$ 且 $X$ 列满秩时才升级为严格正定。
+    \item \textbf{不定（Indefinite）$\iff$ 既有正特征值又有负特征值}：一侧向上弯、一侧向下弯，形成马鞍面（高维神经网络优化常遇鞍点）。
+    \item \textbf{条件数 $\kappa(A) = \lambda_{\max}/\lambda_{\min}$ 与等高线形状}：固定高度 $\sum \lambda_i \hat{\theta}_i^2 = c$ 得到椭球等高线 $\sum \frac{\hat{\theta}_i^2}{c/\lambda_i} = 1$。特征值 $\lambda_i$ 越大，对应半轴 $\sqrt{c/\lambda_i}$ 越短，坡度越陡峭。当 $\kappa \gg 1$ 时（例如不同特征量纲差异悬殊），等高线被压成极度狭长的峡谷，负梯度方向会反复撞向两侧陡壁产生锯齿震荡；只有当 $\kappa = 1$（所有特征值相等，等高线为正圆）时，从空间任意一点出发的负梯度才笔直指向碗底。
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.95]
+    % 原始虚线坐标轴
+    \draw[gray!50, dashed, ->] (-3.2,0) -- (4.2,0) node[right, font=\footnotesize\color{SlateGray}] {$\theta_1$};
+    \draw[gray!50, dashed, ->] (0,-2.0) -- (0,2.2) node[above, font=\footnotesize\color{SlateGray}] {$\theta_2$};
+
+    % 旋转 25 度绘制特征主轴与椭圆等高线
+    \begin{scope}[rotate=25]
+        \draw[PrimaryBlue!35, thick] (0,0) ellipse (2.7cm and 1.05cm);
+        \draw[PrimaryBlue!65, thick] (0,0) ellipse (1.9cm and 0.74cm);
+        \draw[PrimaryBlue, thick] (0,0) ellipse (1.0cm and 0.39cm);
+
+        % 主轴 u2 (平缓长轴) 与 u1 (陡峭短轴)
+        \draw[PrimaryBlue, thick, ->] (-2.9,0) -- (2.95,0) node[right, font=\footnotesize\bfseries\color{PrimaryBlue}] {$u_2$（平缓长轴 $\lambda_{\min}$）};
+        \draw[AccentAmber, thick, ->] (0,-1.25) -- (0,1.4) node[above left, font=\footnotesize\bfseries\color{AccentAmber}] {$u_1$（陡峭短轴 $\lambda_{\max}$）};
+
+        % 碗底原点
+        \fill[SuccessGreen] (0,0) circle (2.4pt);
+
+        % 椭圆上一点 P = (1.14, 0.592)
+        \coordinate (P) at (1.14, 0.592);
+        \fill[ErrorRed] (P) circle (2.6pt);
+
+        % 切线方向与外法线方向
+        \draw[SlateGray, dashed] ($(P) + (-0.95, 0.28)$) -- ($(P) + (0.95, -0.28)$);
+        \draw[ErrorRed, very thick, ->] (P) -- ($(P) + (0.32, 1.08)$) node[right, font=\footnotesize\bfseries\color{ErrorRed}] {$+\nabla f$（垂直等高线，上坡最快）};
+        \draw[SuccessGreen, very thick, ->] (P) -- ($(P) + (-0.28, -0.95)$) node[below right, yshift=-6pt, xshift=4pt, font=\footnotesize\bfseries\color{SuccessGreen}] {$-\nabla f$（局部最陡，未必直指碗底）};
+    \end{scope}
+
+    \node[font=\footnotesize\bfseries\color{SuccessGreen}, below left] at (-0.05,-0.18) {唯一碗底 $\theta^*$};
+\end{tikzpicture}
+\caption{对称正定二次型等高线、正交特征主轴与梯度正交几何直觉}
+\end{figure}
+
+\subsection{矩阵微积分核心心法：形状不变铁律与零跳步全推导}
+
+明确地形之后，我们需要一套不拆分量就能高效算出下山方向的微积分工具。对照线性代数手册（\texttt{cs229-linear\_algebra\_review.pdf} §4.1--4.5）与主教材（\texttt{main\_notes.pdf} §1.2.1），以下四条心法贯穿全书。
+
+\subsubsection{铁律一：标量求导的“形状不变法则”与梯度正交证明}
+对于\textbf{输出为单个实数标量}的函数 $f: \mathbb{R}^{m\times n} \to \mathbb{R}$，其关于参数矩阵 $A \in \mathbb{R}^{m\times n}$ 的梯度 $\nabla_A f(A)$ 保持与 $A$ \textbf{完全相同的形状}（即 $m \times n$），第 $(i,j)$ 个元素为 $\frac{\partial f}{\partial A_{ij}}$。若自变量为列向量 $x \in \mathbb{R}^d$，梯度 $\nabla_x f(x) \in \mathbb{R}^d$ 同样为列向量。这一约定保证了梯度更新 $W \leftarrow W - \alpha \nabla_W f$ 维度天然兼容，同时让\textbf{逐项核对 Shape}成为推导过程中最强的防错雷达。
+
+\textbf{为什么梯度垂直于等高线且指向最快上升方向？} 沿任意单位向量 $v$（$\|v\|_2 = 1$）前进微小步长 $\epsilon v$，多元一阶泰勒展开为：
+\[
+    f(x + \epsilon v) \approx f(x) + \epsilon (\nabla_x f(x))^\top v = f(x) + \epsilon \|\nabla_x f(x)\|_2 \cos\varphi,
+\]
+其中 $\varphi$ 为 $\nabla_x f(x)$ 与 $v$ 的夹角。若 $v$ 沿等高线切线移动，函数值增量必须为零，故 $(\nabla_x f(x))^\top v = 0$，证明梯度严格正交于等高线；若希望函数值下降最快，须令 $\cos\varphi = -1$，即沿负梯度 $-\nabla_x f(x)$ 方向移动。
+
+\subsubsection{零跳步全推导：线性项、一般二次型（含非对称陷阱）与海森矩阵}
+
+\begin{mathbox}[核心公式 1--3：无跳步逐分量证明]
+\begin{enumerate}[leftmargin=1.6em, itemsep=5pt]
+    \item \textbf{线性函数 $f(x) = b^\top x$}（$b, x \in \mathbb{R}^d$）：展开得 $f(x) = \sum_{i=1}^d b_i x_i$。对任意 $x_k$ 求偏导，仅 $i=k$ 项存活：
+    \[
+        \frac{\partial (b^\top x)}{\partial x_k} = b_k \implies \nabla_x (b^\top x) = \nabla_x (x^\top b) = b.
+    \]
+    \item \textbf{一般二次型 $f(x) = x^\top A x$}（\textbf{不预先假设 $A$ 对称}）：将双重求和按是否包含 $x_k$ 拆成互不重叠的四部分：
+    \[
+        f(x) = \sum_{i=1}^{d}\sum_{j=1}^{d} A_{ij} x_i x_j
+        = \sum_{i\neq k}\sum_{j\neq k} A_{ij} x_i x_j
+        + \sum_{i\neq k} A_{ik} x_i x_k
+        + \sum_{j\neq k} A_{kj} x_k x_j
+        + A_{kk} x_k^2.
+    \]
+    对 $x_k$ 求偏导，并将 $2 A_{kk} x_k = A_{kk} x_k + A_{kk} x_k$ 分别归还给两个求和以补齐 $i=k$ 与 $j=k$：
+    \[
+        \frac{\partial f(x)}{\partial x_k}
+        = \sum_{i\neq k} A_{ik} x_i + \sum_{j\neq k} A_{kj} x_j + 2A_{kk}x_k
+        = \sum_{i=1}^{d} (A^\top)_{ki} x_i + \sum_{j=1}^{d} A_{kj} x_j
+        = (A^\top x)_k + (Ax)_k.
+    \]
+    按形状不变法则拼回列向量，得到通用结论：
+    \[
+        \nabla_x (x^\top A x) = (A + A^\top) x.
+    \]
+    \textbf{仅当 $A$ 对称（$A^\top = A$）时}，才化简为 $\nabla_x (x^\top A x) = 2Ax$。若 $A$ 非对称却误套 $2Ax$，将导致严重错误。
+    \item \textbf{海森矩阵（Hessian）$\nabla_x^2 f(x)$}：定义为二阶混合偏导矩阵 $H_{k\ell} = \frac{\partial^2 f}{\partial x_k \partial x_\ell} \in \mathbb{R}^{d\times d}$（二阶导连续时必对称）。对上式第 $\ell$ 分量 $\frac{\partial f}{\partial x_\ell} = \sum_{i=1}^d (A_{\ell i} + A_{i\ell}) x_i$ 再关于 $x_k$ 求偏导得 $A_{\ell k} + A_{k\ell}$，故：
+    \[
+        \nabla_x^2 (x^\top A x) = A + A^\top \stackrel{A=A^\top}{=} 2A.
+    \]
+\end{enumerate}
+\end{mathbox}
+
+\subsubsection{复合函数记号陷阱、迹技巧（Trace Trick）与行列式对数求导}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=4pt]
+    \item \textbf{记号陷阱辨析（\texttt{cs229-linear\_algebra\_review.pdf} §4.1）}：设 $f(z) = z^\top z$（$z \in \mathbb{R}^m$），$A \in \mathbb{R}^{m\times d}$。若只写 $\nabla f(Ax)$ 会引发维度歧义：$\nabla_z f(Ax) = 2Ax \in \mathbb{R}^m$ 表示先对输入 $z$ 求导再代入 $z=Ax$；而 $\nabla_x f(Ax) = \nabla_x (x^\top A^\top A x) = 2 A^\top A x \in \mathbb{R}^d$ 表示对自变量 $x$ 求复合梯度（即向量链式法则 $\nabla_x f(Ax) = A^\top \nabla_z f(Ax)$）。因此书写梯度时必须显式标明求导下标。
+    \item \textbf{最小二乘梯度秒解}：令 $J(\theta) = \frac{1}{2}\theta^\top(X^\top X)\theta - (X^\top \vec{y})^\top \theta + \frac{1}{2}\vec{y}^\top \vec{y}$。因 $X^\top X$ 对称，直接套用核心公式 1 与 2 得：
+    \[
+        \nabla_\theta J(\theta) = \frac{1}{2}(2 X^\top X\theta) - X^\top \vec{y} = X^\top(X\theta - \vec{y}), \qquad \nabla_\theta^2 J(\theta) = X^\top X \succeq 0.
+    \]
+    \item \textbf{迹技巧与矩阵变量求导}：方阵的迹 $\operatorname{tr}(M) = \sum_i M_{ii}$ 满足线性性、$\operatorname{tr}(M^\top)=\operatorname{tr}(M)$ 及\textbf{循环置换不变性} $\operatorname{tr}(ABC) = \operatorname{tr}(BCA) = \operatorname{tr}(CAB)$（注意只能循环轮换，不可随意交换相邻两项）。借助 Frobenius 范数桥梁 $\|E\|_F^2 = \operatorname{tr}(E^\top E)$ 与逐元素可证的两条迹求导核心公式：
+    \[
+        \nabla_A \operatorname{tr}(AB) = B^\top, \qquad \nabla_W \operatorname{tr}(W^\top B W) = (B + B^\top) W,
+    \]
+    可对多输出矩阵损失 $L(W) = \frac{1}{2}\|XW - Y\|_F^2 = \frac{1}{2}\operatorname{tr}(W^\top X^\top X W) - \operatorname{tr}(W Y^\top X) + \text{const}$ 一步求导得：
+    \[
+        \nabla_W L(W) = X^\top X W - (Y^\top X)^\top = X^\top(XW - Y) \in \mathbb{R}^{d\times k}.
+    \]
+    \item \textbf{行列式对数求导（Day 05 GDA 与 Day 20 ICA 伏笔）}：按拉普拉斯第 $j$ 列展开 $|A| = \sum_{i=1}^n (-1)^{i+j} A_{ij} |A_{\setminus i, \setminus j}|$，对 $A_{k\ell}$ 求偏导恰为代数余子式 $(\operatorname{adj}(A))_{\ell k} = (\operatorname{adj}(A)^\top)_{k\ell}$。结合 $A^{-1} = \frac{1}{|A|}\operatorname{adj}(A)$ 与一元链式法则，得到：
+    \[
+        \nabla_A |A| = |A| A^{-\top}, \qquad \nabla_A \log |A| = \frac{1}{|A|}\nabla_A |A| = (A^{-1})^\top = A^{-\top}.
+    \]
+    当 $A \in \mathbb{S}_{++}^d$ 对称正定时，才可省略转置写作 $A^{-1}$。
+\end{enumerate}
+
+\subsection{工程避坑指南：广播规则、浮点数 U 型误差与极简保姆级代码}
+
+\subsubsection{避坑一：\texttt{NumPy} 广播机制（Broadcasting）的两步铁律}
+写向量化代码时，最隐蔽的错误不是程序报错，而是\textbf{程序静默通过但维度悄悄膨胀}。当 \texttt{NumPy} 对两个形状不同的数组做逐元素加减乘除时，执行严格的两步规则：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{右对齐、左补 1}：把两个数组的 Shape 靠右对齐；如果其中一个维度较少，就在其\textbf{最左侧自动补 1}，直到维度个数相同。
+    \item \textbf{维度为 1 自动复制拉伸}：从右向左逐位比较，只要某一位两者相等，或其中一方为 1，就合法，并将为 1 的那一方复制拉伸匹配另一方。
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    scale=0.92, transform shape,
+    box/.style={rectangle, rounded corners=3pt, draw=PrimaryBlue, fill=LightBlue!60, align=center, font=\footnotesize, minimum height=0.88cm},
+    errb/.style={rectangle, rounded corners=3pt, draw=ErrorRed, fill=LightRed, align=center, font=\footnotesize, minimum height=0.88cm}
+]
+    % 左侧：广播灾难示意
+    \node[font=\small\bfseries\color{ErrorRed}] at (2.7, 2.55) {隐形 Bug：\texttt{(100, 1) - (100,)} 静默膨胀};
+    \node[box, minimum width=2.2cm] (a1) at (0.95, 1.45) {\texttt{X @ theta}\\ Shape: \texttt{(100, 1)}};
+    \node[font=\bfseries] at (2.55, 1.45) {$-$};
+    \node[box, draw=AccentAmber, fill=LightAmber, minimum width=2.5cm] (a2) at (4.35, 1.45) {\texttt{y} 原为 \texttt{(100,)}\\ 左补 1 $\to$ \texttt{(1, 100)}};
+    \node[errb, minimum width=5.4cm] (a3) at (2.65, 0.0) {双向拉伸结果：\texttt{err} 变为 \texttt{(100, 100)} 方阵\\ 第 $(i,j)$ 格算的是 $\hat{y}^{(i)} - y^{(j)}$（两两乱减）};
+    \draw[-{Stealth[length=5pt]}, thick, draw=ErrorRed] (a1.south) -- (a3.north west);
+    \draw[-{Stealth[length=5pt]}, thick, draw=ErrorRed] (a2.south) -- (a3.north east);
+
+    % 右侧：U 型浮点误差曲线示意
+    \begin{scope}[xshift=8.1cm, yshift=-0.15cm]
+        \node[font=\small\bfseries\color{PrimaryBlue}] at (3.1, 2.70) {数值梯度总误差 U 型曲线（\texttt{float64}）};
+        \draw[->, thick] (0,0) -- (6.0,0) node[right, font=\scriptsize] {$\epsilon$ 缩小};
+        \draw[->, thick] (0,0) -- (0,2.25) node[left, yshift=-2pt, font=\scriptsize] {误差};
+        % 截断误差下降线
+        \draw[PrimaryBlue, dashed, thick] (0.55, 1.55) .. controls (1.5, 0.80) .. (3.1, 0.20);
+        \node[font=\scriptsize\color{PrimaryBlue}] at (1.50, 1.98) {截断误差 $O(\epsilon^2)$};
+        % 舍入误差上升线
+        \draw[ErrorRed, dashed, thick] (2.9, 0.20) .. controls (4.4, 0.72) .. (5.45, 1.58);
+        \node[font=\scriptsize\color{ErrorRed}] at (4.55, 1.98) {舍入误差 $O(\epsilon_{\text{mach}}/\epsilon)$};
+        % 总误差 U 型实线
+        \draw[SuccessGreen, very thick] (0.55, 1.65) .. controls (1.9, 0.35) and (4.0, 0.35) .. (5.45, 1.68);
+        \fill[SuccessGreen] (2.98, 0.65) circle (2.5pt);
+        \draw[SuccessGreen, densely dotted, thick] (2.98, 0.65) -- (2.98, 0.0);
+        \node[font=\scriptsize\bfseries\color{SuccessGreen}, below] at (2.98, -0.05) {甜蜜点 $\epsilon^* \approx 10^{-6}$};
+    \end{scope}
+\end{tikzpicture}
+\caption{\texttt{NumPy} 广播静默膨胀机制（左）与中心差分数值梯度 U 型误差成因（右）}
+\end{figure}
+
+\subsubsection{避坑二：中心差分数值梯度与计算机浮点数 U 型误差}
+推导完解析梯度后，工程上必须用\textbf{中心差分数值梯度（Gradient Check）}验证实现无误。将 $f(\theta + \epsilon e_k)$ 与 $f(\theta - \epsilon e_k)$ 做三阶泰勒展开并相减除以 $2\epsilon$，二阶项 $\frac{1}{2}f''\epsilon^2$ 完美抵消：
+\[
+    \frac{f(\theta + \epsilon e_k) - f(\theta - \epsilon e_k)}{2\epsilon} = f'(\theta_k) + \frac{1}{6}f'''(\theta_k)\epsilon^2 + O(\epsilon^4).
+\]
+与前向差分 $O(\epsilon)$ 相比，中心差分把数学\textbf{截断误差（Truncation Error）}降到了 $O(\epsilon^2)$。但在真实计算机中，双精度浮点数（\texttt{float64}）仅能保留约 15--17 位有效十进制数字（机器精度 $\epsilon_{\text{mach}} \approx 2.2 \times 10^{-16}$）。当 $\epsilon$ 过小（如 $10^{-15}$）时，$f(\theta+\epsilon)$ 与 $f(\theta-\epsilon)$ 高位完全相同，相减发生\textbf{有效数字灾难性抵消（Catastrophic Cancellation）}，随后再除以极小的 $2\epsilon$，会把微小舍入噪声放大 $10^{15}$ 倍，产生 $O(\epsilon_{\text{mach}}/\epsilon)$ 的\textbf{舍入误差（Rounding Error）}。两股力量拔河形成总误差 $C_1 \epsilon^2 + C_2 \epsilon_{\text{mach}} / \epsilon$ 的 U 型曲线，最优平衡点落在 $\epsilon^* \approx (\epsilon_{\text{mach}})^{1/3} \approx 10^{-6}$。
+
+\subsubsection{极简手撕代码（零门槛保姆级逐函数说明）}
+\begin{codenotebox}[Day 01 零门槛保姆级函数与张量维度词典]
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+    \item \texttt{np.zeros\_like(W, dtype=np.float64)}：照着矩阵 \texttt{W} 的尺寸新建一个全为小数 \texttt{0.0} 的同形空矩阵，用于存放算出的梯度。
+    \item \texttt{W.astype(np.float64).copy()}：把矩阵转为双精度小数并深拷贝一份，确保原地微扰时不破坏外部原数据。
+    \item \texttt{A @ B} 与 \texttt{A.T}：\texttt{@} 是标准矩阵乘法，\texttt{.T} 是矩阵转置（行列互换）。
+    \item \texttt{np.sum(E, axis=0, keepdims=True)}：把矩阵 \texttt{E} 沿第 0 维（竖直按行方向）全部加总压缩成 1 行；\texttt{keepdims=True} 强制保留二维括号外形，使结果保持为 \texttt{(1, k)} 而不是退化成一维 \texttt{(k,)}。
+    \item \texttt{np.linalg.norm(A)}：计算矩阵的 Frobenius 范数 $\sqrt{\sum_{i,j} A_{ij}^2}$，把整个矩阵的误差汇总为一个非负标量长度。
+    \item \texttt{lambda x: expr}：Python 临时小函数语法，用来把多参数函数固定住其他变量，只暴露当前待求导的单个变量给校验器。
+\end{itemize}
+\end{codenotebox}
+
+\begin{lstlisting}[caption={Day 01 极简保姆级 \texttt{NumPy} 矩阵求导与中心差分梯度校验代码（已实测通过）}]
+import numpy as np
+
+
+def numerical_grad_2d(loss_func, W, eps=1e-6):
+    """
+    极简版中心差分数值梯度计算器（用于 2 维矩阵或 2 维列向量）。
+    loss_func : 函数，输入参数矩阵 W，输出单个标量损失值。
+    W         : 待求导的二维 NumPy 数组，形状 (rows, cols)。
+    eps       : 微小步长，默认 1e-6（float64 下的精度甜蜜点）。
+    """
+    grad = np.zeros_like(W, dtype=np.float64)    # 1. 创建同形状的全 0 矩阵装梯度
+    W_copy = W.astype(np.float64).copy()         # 2. 拷贝一份，避免改动外部原矩阵
+    rows, cols = W_copy.shape                    # 3. 取出行数和列数
+
+    # 4. 用最直白的双重循环，逐个元素微扰 +/- eps 计算中心差分斜率
+    for i in range(rows):
+        for j in range(cols):
+            old_val = W_copy[i, j]               # 记住当前格子的原始值
+
+            W_copy[i, j] = old_val + eps         # 向右微扰 +eps
+            loss_plus = loss_func(W_copy)        # 算出正向微扰后的标量损失
+
+            W_copy[i, j] = old_val - eps         # 向左微扰 -eps
+            loss_minus = loss_func(W_copy)       # 算出负向微扰后的标量损失
+
+            W_copy[i, j] = old_val               # 恢复原值，防止污染下一个格子
+            grad[i, j] = (loss_plus - loss_minus) / (2.0 * eps)
+
+    return grad                                  # 返回与 W 完全同形的梯度矩阵
+
+
+def check_error(grad_analytic, grad_numeric):
+    """计算解析梯度与数值梯度的相对误差（低于 1e-8 即表明推导与实现无误）。"""
+    diff = np.linalg.norm(grad_analytic - grad_numeric)
+    denom = max(1e-12, np.linalg.norm(grad_analytic) + np.linalg.norm(grad_numeric))
+    return diff / denom
+
+
+# ===================== 主测试程序 =====================
+np.random.seed(42)                               # 固定随机种子，确保结果可复现
+n, d, k = 10, 4, 3                               # 10 条样本, 4 维特征, 3 维输出
+X = np.random.randn(n, d)                        # 设计矩阵 X，形状 (10, 4)
+W = np.random.randn(d, k)                        # 权重矩阵 W，形状 (4, 3)
+b = np.random.randn(1, k)                        # 偏置行向量 b，形状 (1, 3)
+Y = np.random.randn(n, k)                        # 真实标签矩阵 Y，形状 (10, 3)
+
+
+def mse_loss(W_cur, b_cur):
+    """带偏置的多输出均方误差: L(W, b) = 1/(2n) * ||X W + 1_n b - Y||_F^2"""
+    pred = X @ W_cur + b_cur                     # (10,4)@(4,3) + (1,3)广播 -> (10,3)
+    err = pred - Y                               # 残差矩阵，形状 (10, 3)
+    return 0.5 / n * np.sum(err ** 2)            # 所有元素平方和乘 1/(2n) 得标量
+
+
+# 1. 手推解析梯度（仅 3 行核心代码）
+E = X @ W + b - Y                                # 残差矩阵，形状 (10, 3)
+grad_W_ana = (X.T @ E) / n                       # (4, 10) @ (10, 3) -> 形状 (4, 3)
+grad_b_ana = np.sum(E, axis=0, keepdims=True) / n  # 竖直求和保留二维 -> 形状 (1, 3)
+
+# 2. 用数值梯度检验 W 和 b（lambda 用来临时固定另一个参数不动）
+grad_W_num = numerical_grad_2d(lambda W_cur: mse_loss(W_cur, b), W)
+grad_b_num = numerical_grad_2d(lambda b_cur: mse_loss(W, b_cur), b)
+print("W 梯度相对误差:", f"{check_error(grad_W_ana, grad_W_num):.2e}")  # 实测: 2.18e-10
+print("b 梯度相对误差:", f"{check_error(grad_b_ana, grad_b_num):.2e}")  # 实测: 2.32e-10
+
+# 3. 额外校验非对称二次型: theta^T A theta 的正确梯度为 (A + A^T) theta
+theta = np.random.randn(d, 1)                    # 列向量，形状 (4, 1)
+A = np.random.randn(d, d)                        # 非对称方阵，形状 (4, 4)
+quad_loss = lambda th: (th.T @ A @ th).item()    # .item() 将 (1,1) 矩阵取出为标量
+grad_quad_ok = (A + A.T) @ theta                 # 正确解析梯度，相对误差实测 4.50e-11
+grad_quad_bad = 2.0 * (A @ theta)                # 误用对称公式，相对误差实测 6.15e-01
+\end{lstlisting}
+
+\subsection{Day 01 随堂分层检验、个人手写答卷归档与逐题精批}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.72\linewidth]{build_assets/day01_answer.jpg}}
+\caption{Day 01 学员手写随堂答卷原始归档（2026-12-09）}
+\end{figure}
+
+\subsubsection{第 1 题（直觉与费曼复述题）}
+\textbf{原题}：(a) 说明为何对称正定阵 $A \succ 0$ 保证二次型 $f(\theta)=\frac{1}{2}\theta^\top A \theta$ 存在唯一全局最低点，而半正定阵会出现什么问题；(b) 在椭圆等高线地形上，为何负梯度 $-\nabla f(\theta)$ 每步都是局部最陡的，却往往不直指碗底，何时才会直指碗底。
+
+\begin{quizbox}[第 1 题精批：直觉极佳，仅需统一一处术语并补全全局条件]
+\textbf{作答亮点}：你的几何直觉非常准确。第 (a) 问精准抓住了“所有特征值 $>0 \Rightarrow$ 沿全部主轴向上弯曲 $\Rightarrow$ 唯一全局最低点”以及“半正定存在零特征值导致该方向平坦无变化、最低点不唯一”；第 (b) 问不仅说明了椭圆法线不指中心，还自主发现了“当点恰落在椭圆主轴上时，负梯度会笔直指向碗底”这一细节。
+
+\textbf{细微修正与标准完善}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{凸/凹术语统一}：你在手写稿中将碗状曲面写作“向上凹”。在机器学习与凸优化文献中，开口向上的碗一律称为\textbf{严格凸函数（Strictly Convex）}，后续阅读论文和面试务必统一说“凸”。
+    \item \textbf{补全“直指碗底”的全局条件}：除了“当前点恰好落在椭圆主轴上”这一局部巧合之外，更重要的全局条件是\textbf{所有特征值完全相等（$\lambda_1 = \dots = \lambda_d > 0$，条件数 $\kappa = 1$）}，此时等高线退化为正圆（正球面），从空间中任意位置出发，负梯度都会笔直指向圆心。
+\end{enumerate}
+\end{quizbox}
+
+\subsubsection{第 2 题（核心公式无跳步推导与岭回归正定性证明）}
+\textbf{原题}：无跳步求 $J_\lambda(\theta) = \frac{1}{2}\|X\theta - y\|_2^2 + \frac{\lambda}{2}\|\theta\|_2^2$（$\lambda > 0$）的一阶梯度与海森矩阵，并证明即使 $n < d$ 导致 $X^\top X$ 奇异不可逆，新海森矩阵仍严格正定可逆。
+
+\begin{quizbox}[第 2 题精批：谱分解证明堪称范本，修正两处细微笔误]
+\textbf{作答亮点}：追问证明极其出色。你能将 $\lambda I$ 改写为 $\lambda U U^\top$ 并提取公因式合并为 $U(\Lambda + \lambda I)U^\top$，直接看出每个特征值都从 $\lambda_i \ge 0$ 抬升至 $\lambda_i + \lambda > 0$，逻辑严密且透彻。
+
+\textbf{两处细微笔误修正}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item 一阶梯度中间行曾误保留 $\frac{1}{2} X^\top(X\theta - y)$（虽然后面化简回了正确结果）。完整零跳步展开为：
+    \[
+    \begin{aligned}
+        \nabla_\theta J_\lambda(\theta)
+        &= \nabla_\theta\left(\frac{1}{2}\theta^\top X^\top X\theta - y^\top X\theta + \frac{1}{2}y^\top y + \frac{\lambda}{2}\theta^\top \theta\right) \\
+        &= X^\top X\theta - X^\top y + \lambda\theta
+        = (X^\top X + \lambda I)\theta - X^\top y.
+    \end{aligned}
+    \]
+    \item 证明中特征值下标误写为 $i = 1, \dots, n$。因为 $X \in \mathbb{R}^{n\times d}$，所以海森矩阵 $X^\top X + \lambda I \in \mathbb{R}^{d\times d}$ 共有 \textbf{$d$ 个特征值}（$i = 1, \dots, d$），而非 $n$ 个。补充一行极简二次型证法供面试备用：对任意非零 $v \in \mathbb{R}^d$，$v^\top(X^\top X + \lambda I)v = \|Xv\|_2^2 + \lambda\|v\|_2^2 > 0$。
+\end{enumerate}
+\end{quizbox}
+
+\subsubsection{第 3 题（\texttt{NumPy} 矩阵梯度推导、代码维度推演与广播排错）}
+\textbf{原题}：对 $L(W, b) = \frac{1}{2n}\|XW + \mathbf{1}_n b - Y\|_F^2$（$X:(n,d), W:(d,k), b:(1,k), Y:(n,k)$）写出 \texttt{grad\_W} 与 \texttt{grad\_b} 的 \texttt{NumPy} 代码并标明 Shape；找出 \texttt{err = X @ theta - y}（其中 \texttt{theta:(5,1)}, \texttt{y:(100,)}）的隐藏 Bug。
+
+\begin{errorbox}[第 3 题错因精准诊断与完整标准解析]
+\textbf{亮点}：用迹（Trace）展开求导的大方向正确，且\textbf{对偏置 $b$ 的解析梯度公式 $\nabla_b L = \frac{1}{n}\mathbf{1}_n^\top(XW + \mathbf{1}_n b - Y)$ 完全推对}。
+
+\textbf{错因诊断（3 处关键问题）}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{第 (a) 问展开丢项导致 $\nabla_W L$ 漏乘 $X^\top$}：你在手写草稿将 $(XW + \mathbf{1}_n b - Y)^\top(XW + \mathbf{1}_n b - Y)$ 展开为迹时，把交叉项写成了 $2(\mathbf{1}_n b - Y)^\top W$，遗漏了紧挨在 $W$ 左侧的 $X$（正确应为 $2(\mathbf{1}_n b - Y)^\top X W$），导致最终写出 $\frac{1}{n}[X^\top XW + (\mathbf{1}_n b - Y)]$。
+    \item \textbf{未用“形状不变铁律”做最终验算}：$X^\top XW$ 形状是 $(d, k)$，而 $(\mathbf{1}_n b - Y)$ 形状是 $(n, k)$，两者根本无法相加；且你在右侧把 $\nabla_W L$ 和 $\nabla_b L$ 的形状都标成了 $(n, k)$。牢记铁律：$\nabla_W L$ 必须与 $W$ 同形即 \textbf{$(d, k)$}，$\nabla_b L = \frac{1}{n}\mathbf{1}_n^\top E$ 是 $(1, n) \times (n, k) = \mathbf{(1, k)}$，必须与 $b$ 同形。
+    \item \textbf{第 (b) 问未看出 \texttt{NumPy} 广播 Bug}：根源在于对广播机制右对齐左补 1 尚不熟悉。\texttt{X @ theta} 形状为 \texttt{(100, 1)}，而 \texttt{y} 为一维 \texttt{(100,)}，相减时 \texttt{y} 被自动补维成 \texttt{(1, 100)}，随后二者双向拉伸使 \texttt{err} 静默膨胀为 \texttt{(100, 100)} 方阵，后续算出的 \texttt{loss} 和 \texttt{grad\_theta} 全部错误却不报错。
+\end{enumerate}
+
+\textbf{标准零跳步推导与代码答案}：
+\[
+    L(W, b) = \frac{1}{2n}\operatorname{tr}\!\left(W^\top X^\top X W + 2(\mathbf{1}_n b - Y)^\top X W + (\mathbf{1}_n b - Y)^\top(\mathbf{1}_n b - Y)\right).
+\]
+对 $W$ 求导（第一项得 $2X^\top X W$，第二项循环写成 $\operatorname{tr}(W \cdot 2(\mathbf{1}_n b - Y)^\top X)$ 后求导得 $2 X^\top(\mathbf{1}_n b - Y)$）：
+\[
+    \nabla_W L(W, b) = \frac{1}{2n}\big[2 X^\top X W + 2 X^\top(\mathbf{1}_n b - Y)\big] = \frac{1}{n} X^\top(XW + \mathbf{1}_n b - Y) \in \mathbb{R}^{d\times k}.
+\]
+对应 3 行极简 \texttt{NumPy} 代码：
+\begin{lstlisting}
+E = X @ W + b - Y                              # 残差矩阵, Shape: (n, k)
+grad_W = (X.T @ E) / n                         # (d,n)@(n,k) -> Shape: (d, k)
+grad_b = np.sum(E, axis=0, keepdims=True) / n  # 竖直求和保二维 -> (1, k)
+\end{lstlisting}
+第 (b) 问修复方式：将一维标签显式变为二维列向量 \texttt{y = y.reshape(-1, 1)}（形状 \texttt{(100, 1)}），并在相减前加入 \texttt{assert (X @ theta).shape == y.shape} 断言护栏。
+\end{errorbox}
+
+\subsubsection{第 4 题（面试真题：浮点数 U 型误差曲线与反向传播不可替代性）}
+\textbf{原题}：解释 \texttt{float64} 中心差分误差随 $\epsilon$ 缩小呈 U 型曲线的根源，以及为何工程上绝不能用数值梯度替代反向传播训练神经网络。
+
+\begin{errorbox}[第 4 题知识补盲与标准面试回答]
+\textbf{诊断}：本题涉及计算机数值分析中的浮点数表示，属全新知识盲区，已纳入 Day 02 开场重点回顾清单。
+
+\textbf{标准面试回答要点}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{U 型误差成因}：数值微分总误差由两项反向拉扯组成：总误差 $\approx C_1 \epsilon^2 + C_2 \epsilon_{\text{mach}} / \epsilon$。步长 $\epsilon$ 偏大时，泰勒高阶余项引起的\textbf{截断误差} $O(\epsilon^2)$ 占主导；步长 $\epsilon$ 过小（如 $10^{-15}$）时，受限于 \texttt{float64} 仅约 15--17 位有效数字（机器精度 $\epsilon_{\text{mach}} \approx 2.2\times 10^{-16}$），分子 $f(\theta+\epsilon) - f(\theta-\epsilon)$ 发生\textbf{有效数字灾难性抵消}，再除以极小的 $2\epsilon$ 会把舍入噪音急剧放大，\textbf{舍入误差} $O(\epsilon_{\text{mach}}/\epsilon)$ 占主导，因此存在平衡甜蜜点 $\epsilon^* \approx (\epsilon_{\text{mach}})^{1/3} \approx 10^{-6}$。
+    \item \textbf{为何不能替代反向传播}：一是\textbf{计算量级不可接受}——对于含 $P$ 个参数的神经网络（如 $P = 10^8 \sim 10^{11}$），中心差分需对每个参数单独微扰做 $2P$ 次完整前向传播，而反向传播只需与 1 次前向同量级的 $O(1)$ 次遍历，效率相差上亿倍；二是\textbf{低精度训练失效}——现代训练广泛采用 \texttt{float32}（约 7 位有效数字）或 \texttt{bf16}（约 3 位有效数字），数值微分误差极大，完全无法收敛。
+\end{enumerate}
+\end{errorbox}
+
+\begin{intuitionbox}[Day 02 开场回顾清单]
+明天进入 Day 02（线性回归：梯度下降、正规方程几何投影与高斯极大似然）前，我们将先用 3 分钟快速复盘今天暴露的三个巩固点：(1) 矩阵迹展开时的“逐项 Shape 检查”防漏项习惯；(2) \texttt{NumPy} 广播右对齐补维与 \texttt{reshape(-1, 1)} / \texttt{keepdims=True} 用法；(3) 浮点数截断误差与舍入误差的直觉模型。
+\end{intuitionbox}

@@ -1,0 +1,782 @@
+"""
+全书高清科学可视化与居中对称原理框架图生成器（300 DPI，出版级学术配色）
+生成目录：assets/figures/
+运行方式：python code/generate_visualizations.py
+"""
+import os
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+
+# ==================== 全局学术视觉与字体规范 ====================
+plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+plt.rcParams["axes.unicode_minus"] = False
+plt.rcParams["mathtext.fontset"] = "stix"
+plt.rcParams["figure.dpi"] = 150
+plt.rcParams["savefig.dpi"] = 260
+
+# 柔和舒适的北欧学术色板（与 LaTeX master_book.tex 严格对齐）
+C_NAVY = "#1E3A8A"       # 深海蓝（主标题/核心模型）
+C_BLUE = "#2563EB"       # 皇家蓝（主曲线/逻辑回归）
+C_LIGHT_BLUE = "#EFF6FF" # 浅蓝底
+C_TEAL = "#0F766E"       # 翡翠青（直觉/收敛成功）
+C_GREEN = "#059669"      # 森林绿
+C_LIGHT_GREEN = "#ECFDF5"
+C_AMBER = "#D97706"      # 琥珀橙（对比基线/面试追问）
+C_DARK_AMBER = "#B45309"
+C_LIGHT_AMBER = "#FFFBEB"
+C_RED = "#DC2626"        # 珊瑚红（异常点/梯度死锁/错因警示）
+C_LIGHT_RED = "#FEF2F2"
+C_VIOLET = "#7C3AED"     # 紫罗兰（二阶泰勒抛物碗/概率分布）
+C_LIGHT_VIOLET = "#F5F3FF"
+C_SLATE = "#334155"      # 深岩灰（正文文本）
+C_MUTED = "#64748B"      # 辅助灰
+C_BORDER = "#CBD5E1"     # 边框灰
+C_GRID = "#E2E8F0"       # 网格浅灰
+C_BG = "#F8FAFC"         # 画布柔白底
+C_CARD = "#FFFFFF"       # 卡片纯白底
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.path.join(ROOT_DIR, "assets", "figures")
+os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def add_outer_card(fig, pad=0.008):
+    """在整张画布最外圈绘制严格左右对称的圆角卡片边框，确保嵌入 Markdown/PDF 时绝对居中对称。"""
+    rect = FancyBboxPatch(
+        (pad, pad),
+        1.0 - 2 * pad,
+        1.0 - 2 * pad,
+        boxstyle="round,pad=0.006,rounding_size=0.018",
+        transform=fig.transFigure,
+        facecolor=C_CARD,
+        edgecolor=C_BORDER,
+        linewidth=1.4,
+        zorder=-10,
+    )
+    fig.patches.append(rect)
+
+
+def style_axis(ax, title="", xlabel="", ylabel=""):
+    """统一美化科学坐标轴。"""
+    ax.set_facecolor(C_BG)
+    for spine in ["top", "right"]:
+        ax.spines[spine].set_visible(False)
+    for spine in ["left", "bottom"]:
+        ax.spines[spine].set_color("#94A3B8")
+        ax.spines[spine].set_linewidth(1.0)
+    ax.grid(True, linestyle="--", linewidth=0.7, color=C_GRID, alpha=0.9)
+    ax.set_axisbelow(True)
+    if title:
+        ax.set_title(title, fontsize=11.5, fontweight="bold", color=C_NAVY, pad=10)
+    if xlabel:
+        ax.set_xlabel(xlabel, fontsize=10, color=C_SLATE, labelpad=6)
+    if ylabel:
+        ax.set_ylabel(ylabel, fontsize=10, color=C_SLATE, labelpad=6)
+    ax.tick_params(colors=C_SLATE, labelsize=9)
+
+
+def draw_box(ax, cx, cy, w, h, title, subtitle="", fc=C_LIGHT_BLUE, ec=C_BLUE, tc=C_NAVY, fs=10.5, sub_fs=8.8, lw=1.5):
+    """在示意图画布以中心坐标 (cx, cy) 绘制严格对称居中的圆角节点框。"""
+    box = FancyBboxPatch(
+        (cx - w / 2, cy - h / 2),
+        w,
+        h,
+        boxstyle="round,pad=0.007,rounding_size=0.020",
+        facecolor=fc,
+        edgecolor=ec,
+        linewidth=lw,
+        zorder=3,
+    )
+    ax.add_patch(box)
+    if subtitle:
+        n_lines = subtitle.count("\n") + 1
+        title_offset = h * (0.30 if n_lines >= 4 else (0.24 if n_lines == 3 else 0.19))
+        sub_offset = h * (0.09 if n_lines >= 4 else (0.13 if n_lines == 3 else 0.17))
+        ax.text(cx, cy + title_offset, title, ha="center", va="center", fontsize=fs, fontweight="bold", color=tc, zorder=4)
+        ax.text(cx, cy - sub_offset, subtitle, ha="center", va="center", fontsize=sub_fs, color=C_SLATE, zorder=4, linespacing=1.35)
+    else:
+        ax.text(cx, cy, title, ha="center", va="center", fontsize=fs, fontweight="bold", color=tc, zorder=4)
+
+
+def draw_arrow(ax, x1, y1, x2, y2, color=C_NAVY, lw=1.6, style="-|>", rad=0.0, ls="-"):
+    arr = FancyArrowPatch(
+        (x1, y1),
+        (x2, y2),
+        connectionstyle=f"arc3,rad={rad}",
+        arrowstyle=f"{style},head_length=6,head_width=3.8",
+        color=color,
+        linewidth=lw,
+        linestyle=ls,
+        zorder=2,
+    )
+    ax.add_patch(arr)
+
+
+def save_clean(fig, filename):
+    path = os.path.join(OUT_DIR, filename)
+    fig.savefig(path, facecolor="white", bbox_inches=None)
+    plt.close(fig)
+    print(f"Saved: {filename}")
+
+
+# ==================== 1. 仓库门户顶部对称横幅 ====================
+def make_hero_banner():
+    fig = plt.figure(figsize=(12, 3.3))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    bg = FancyBboxPatch(
+        (0.01, 0.03), 0.98, 0.94,
+        boxstyle="round,pad=0.01,rounding_size=0.035",
+        facecolor="#0F172A", edgecolor="#1E3A8A", linewidth=2.0
+    )
+    ax.add_patch(bg)
+
+    # 对称几何等高线装饰（左右完全镜像对称）
+    theta = np.linspace(0, 2 * np.pi, 200)
+    for r, alpha in [(0.14, 0.14), (0.22, 0.10), (0.31, 0.07)]:
+        ax.plot(0.11 + r * 0.65 * np.cos(theta), 0.50 + r * 1.35 * np.sin(theta), color="#38BDF8", alpha=alpha, lw=1.3)
+        ax.plot(0.89 + r * 0.65 * np.cos(theta), 0.50 + r * 1.35 * np.sin(theta), color="#38BDF8", alpha=alpha, lw=1.3)
+
+    ax.text(0.50, 0.78, "STANFORD CS229 (2026 EDITION)  ·  35-DAY FULL-STACK SPRINT",
+            ha="center", va="center", fontsize=9.5, fontweight="bold", color="#38BDF8")
+    ax.text(0.50, 0.57, "机器学习 35 天冲刺算法岗全栈讲义",
+            ha="center", va="center", fontsize=24, fontweight="bold", color="#F8FAFC")
+    ax.text(0.50, 0.37, "大模型 LLM 与生成式 AI 底座   ·   搜广推与 GBDT 树模型工业底座",
+            ha="center", va="center", fontsize=12, color="#CBD5E1")
+
+    pills = [
+        (0.20, "自包含因果脉络精讲", "#1E3A8A", "#93C5FD"),
+        (0.40, "零跳步严密数学推导", "#064E3B", "#6EE7B7"),
+        (0.60, "保姆级 NumPy / PyTorch 手撕", "#78350F", "#FCD34D"),
+        (0.80, "分章 MD + 单本总宝典 PDF", "#4C1D95", "#DDD6FE"),
+    ]
+    for cx, label, fc, ec in pills:
+        pill = FancyBboxPatch(
+            (cx - 0.088, 0.11), 0.176, 0.13,
+            boxstyle="round,pad=0.006,rounding_size=0.04",
+            facecolor=fc, edgecolor=ec, linewidth=1.1
+        )
+        ax.add_patch(pill)
+        ax.text(cx, 0.175, label, ha="center", va="center", fontsize=9.2, fontweight="bold", color="#F8FAFC")
+
+    save_clean(fig, "repo_hero_banner.png")
+
+
+# ==================== 2. Day 00 双底座五周演进全景架构图 ====================
+def make_ch00_roadmap():
+    fig = plt.figure(figsize=(12, 5.4))
+    add_outer_card(fig)
+    ax = fig.add_axes([0.02, 0.03, 0.96, 0.94])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.93, "35 天机器学习全栈双底座进阶架构图（CS229 2026 主干 + 五大工业盲区补齐）",
+            ha="center", va="center", fontsize=13.5, fontweight="bold", color=C_NAVY)
+    ax.text(0.50, 0.875, "统一数学灵魂：概率分布假设  →  正则化极大似然 / 变分下界  →  一阶随机梯度与二阶曲率优化",
+            ha="center", va="center", fontsize=9.8, color=C_MUTED)
+
+    # 上排三周共同底座（严格三等分对称：cx = 0.18, 0.50, 0.82）
+    draw_box(
+        ax, 0.18, 0.66, 0.28, 0.24,
+        "第 1 周（Day 01–07）数学与监督基石",
+        "矩阵微积分 · 正定二次型 · 线性回归\n逻辑回归与牛顿法 · Softmax & GLM\n[盲区1] ROC/AUC 手撕 · GDA · 朴素贝叶斯",
+        fc=C_LIGHT_BLUE, ec=C_BLUE, tc=C_NAVY
+    )
+    draw_box(
+        ax, 0.50, 0.66, 0.28, 0.24,
+        "第 2 周（Day 08–14）核方法与树模型皇冠",
+        "核技巧 Kernel · SVM 对偶与 KKT\n偏差方差与双下降 · MAP 与 L1/L2 正则\n[盲区2] CART / 随机森林 / XGBoost / LightGBM",
+        fc=C_LIGHT_AMBER, ec=C_AMBER, tc=C_DARK_AMBER
+    )
+    draw_box(
+        ax, 0.82, 0.66, 0.28, 0.24,
+        "第 3 周（Day 15–20）深度学习与隐变量",
+        "[盲区3] PyTorch 零基础破冰与 AdamW\nSwiGLU · ResNet · LayerNorm / RMSNorm\nK-Means++ · GMM · EM / ELBO / VAE · PCA",
+        fc=C_LIGHT_GREEN, ec=C_GREEN, tc=C_TEAL
+    )
+    draw_arrow(ax, 0.325, 0.66, 0.355, 0.66, color=C_NAVY, lw=1.8)
+    draw_arrow(ax, 0.645, 0.66, 0.675, 0.66, color=C_NAVY, lw=1.8)
+
+    # 下排双底座并进与收官（严格左右镜像对称：cx = 0.27, 0.73）
+    draw_box(
+        ax, 0.27, 0.31, 0.40, 0.23,
+        "第 4 周（Day 21–28）生成式大模型与搜广推立交桥",
+        "Diffusion 扩散模型 · LoRA 低秩微调 · SimCLR & RAG\nBPE · Causal MHA · KV Cache · FlashAttention · GQA · MoE\n[盲区4] 旋转位置编码 RoPE  +  搜广推 DeepFM / DIN / MMoE",
+        fc=C_LIGHT_VIOLET, ec=C_VIOLET, tc="#5B21B6"
+    )
+    draw_box(
+        ax, 0.73, 0.31, 0.40, 0.23,
+        "第 5 周（Day 29–35）强化学习、慢思考推理与实战闭环",
+        "调序先修：MDP 贝尔曼方程 → REINFORCE & PPO 截断\n大模型慢思考 CoT · 可验证奖励 RLVR · DeepSeek-R1 GRPO\n[盲区5] RLHF 与 DPO 偏好对齐 · 双底座综合项目与模拟面",
+        fc=C_LIGHT_RED, ec=C_RED, tc="#991B1B"
+    )
+
+    draw_arrow(ax, 0.82, 0.533, 0.38, 0.435, color=C_VIOLET, lw=1.6, rad=0.04)
+    draw_arrow(ax, 0.50, 0.533, 0.27, 0.435, color=C_AMBER, lw=1.5, ls="--")
+    draw_arrow(ax, 0.478, 0.31, 0.522, 0.31, color=C_NAVY, lw=1.8)
+
+    # 底部居中交付闭环条
+    draw_box(
+        ax, 0.50, 0.09, 0.86, 0.10,
+        "每日四步闭环交付：前日薄弱点复盘  →  自包含精讲与手撕代码  →  分层检验批改  →  同步 GitHub 分章 MD 与单本总宝典 PDF",
+        "", fc=C_BG, ec=C_BORDER, tc=C_SLATE, fs=9.6, lw=1.2
+    )
+
+    save_clean(fig, "ch00_dual_track_roadmap.png")
+
+
+# ==================== 3. Day 01 监督学习四要素与向量化坍缩框架 ====================
+def make_ch01_framework():
+    fig = plt.figure(figsize=(12, 4.9))
+    add_outer_card(fig)
+    ax = fig.add_axes([0.02, 0.03, 0.96, 0.94])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.92, "监督学习四要素寻参闭环与设计矩阵向量化 Shape 流转图",
+            ha="center", va="center", fontsize=13, fontweight="bold", color=C_NAVY)
+
+    # 上半部分：四要素严格四等分居中 (cx = 0.15, 0.383, 0.617, 0.85)
+    cxs = [0.15, 0.383, 0.617, 0.85]
+    specs = [
+        ("1. 训练集 D", "历史特征与标准答案\n" + r"$\{(x^{(i)}, y^{(i)})\}_{i=1}^n$", C_LIGHT_BLUE, C_BLUE, C_NAVY),
+        (r"2. 假设函数 $h_\theta(x)$", "带可调旋钮的参数模板\n" + r"线性假设: $h_\theta(x) = \theta^\top x$", C_LIGHT_BLUE, C_BLUE, C_NAVY),
+        (r"3. 标量损失 $J(\theta)$", "衡量预测与真值总体偏差\n必须坍缩为单个实数标量", C_LIGHT_AMBER, C_AMBER, C_DARK_AMBER),
+        (r"4. 优化引擎 $\nabla_\theta J$", "计算同形状梯度矩阵/向量\n" + r"自动拧动旋钮 $\theta$ 逼近碗底", C_LIGHT_GREEN, C_GREEN, C_TEAL),
+    ]
+    for cx, (t, s, fc, ec, tc) in zip(cxs, specs):
+        draw_box(ax, cx, 0.70, 0.184, 0.20, t, s, fc=fc, ec=ec, tc=tc, fs=10.2, sub_fs=8.6)
+
+    for i in range(3):
+        draw_arrow(ax, cxs[i] + 0.100, 0.70, cxs[i + 1] - 0.100, 0.70, color=C_NAVY, lw=1.7)
+
+    # 反馈闭环箭头：从第4框底部回到第2框底部
+    ax.plot([0.85, 0.85, 0.383, 0.383], [0.592, 0.50, 0.50, 0.585], color=C_GREEN, lw=1.7, ls="--")
+    draw_arrow(ax, 0.383, 0.545, 0.383, 0.592, color=C_GREEN, lw=1.7)
+    ax.text(0.616, 0.50, r"迭代反馈闭环：$\theta \leftarrow \theta - \alpha \nabla_\theta J(\theta)$（梯度与参数形状严格一致）",
+            ha="center", va="center", fontsize=9.2, fontweight="bold", color=C_TEAL,
+            bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=C_GREEN, lw=0.9))
+
+    # 分隔虚线
+    ax.plot([0.06, 0.94], [0.41, 0.41], color=C_GRID, lw=1.2, ls="--")
+    ax.text(0.50, 0.36, "向量化矩阵打包流水线（告别 Python 慢循环，一次并行算出全量样本损失）",
+            ha="center", va="center", fontsize=10.5, fontweight="bold", color=C_SLATE)
+
+    # 下半部分：矩阵维度坍缩严格居中对称 (cx = 0.15, 0.38, 0.615, 0.85)
+    draw_box(ax, 0.15, 0.185, 0.19, 0.195, "设计矩阵 X", "Shape: (n, d)\n" + r"每行一条样本 $(x^{(i)})^\top$", fc=C_LIGHT_BLUE, ec=C_BLUE, tc=C_NAVY, fs=10)
+    ax.text(0.275, 0.185, "@", ha="center", va="center", fontsize=13.5, fontweight="bold", color=C_NAVY)
+    draw_box(ax, 0.38, 0.185, 0.145, 0.195, r"参数向量 $\theta$", "Shape: (d, 1)\n待优化列向量", fc=C_LIGHT_AMBER, ec=C_AMBER, tc=C_DARK_AMBER, fs=10)
+    draw_arrow(ax, 0.461, 0.185, 0.512, 0.185, color=C_NAVY, lw=1.6)
+    draw_box(ax, 0.615, 0.185, 0.19, 0.195, "残差列向量 e", r"$e = X\theta - y$" + "\nShape: (n, 1)", fc=C_BG, ec=C_SLATE, tc=C_SLATE, fs=10)
+    draw_arrow(ax, 0.718, 0.185, 0.748, 0.185, color=C_GREEN, lw=1.6)
+    draw_box(ax, 0.85, 0.185, 0.19, 0.195, r"标量损失 $J(\theta)$", r"$J = \frac{1}{2n} e^\top e$" + "\nShape: () 单个实数", fc=C_LIGHT_VIOLET, ec=C_VIOLET, tc="#5B21B6", fs=10)
+
+    save_clean(fig, "ch01_ml_closed_loop_framework.png")
+
+
+# ==================== 4. Day 01 二次型几何地形与数值梯度 U 型误差 ====================
+def make_ch01_quadratic_and_gradcheck():
+    fig = plt.figure(figsize=(12.6, 4.3))
+    add_outer_card(fig)
+    fig.suptitle("Day 01 几何与数值核心：正定/半正定二次型等高线 vs 双精度数值梯度 U 型误差曲线",
+                 fontsize=12.8, fontweight="bold", color=C_NAVY, y=0.94)
+
+    # 严格三等分对称布局：left=0.06, right=0.96 -> 居中微调 left=0.065, right=0.955
+    gs = fig.add_gridspec(1, 3, left=0.065, right=0.955, bottom=0.15, top=0.80, wspace=0.27)
+
+    # Panel 1: 病态椭圆二次型与梯度正交
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, r"正定狭长椭圆 ($\kappa = 9$)：负梯度锯齿下山", r"参数 $\theta_1$", r"参数 $\theta_2$")
+    t1 = np.linspace(-2.5, 2.5, 160)
+    t2 = np.linspace(-2.5, 2.5, 160)
+    T1, T2 = np.meshgrid(t1, t2)
+    ang = np.deg2rad(28)
+    U1 = np.cos(ang) * T1 + np.sin(ang) * T2
+    U2 = -np.sin(ang) * T1 + np.cos(ang) * T2
+    Z = 0.5 * (1.0 * U1 ** 2 + 9.0 * U2 ** 2)
+    ax1.contour(T1, T2, Z, levels=[0.4, 1.2, 2.6, 4.5, 7.0], colors=C_BLUE, alpha=0.65, linewidths=1.2)
+
+    # 真实梯度下降轨迹
+    A = np.array([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]]) @ np.diag([1.0, 9.0]) @ np.array([[np.cos(ang), np.sin(ang)], [-np.sin(ang), np.cos(ang)]])
+    pt = np.array([-2.1, 1.35])
+    pts = [pt.copy()]
+    lr = 0.185
+    for _ in range(14):
+        pt = pt - lr * (A @ pt)
+        pts.append(pt.copy())
+    pts = np.array(pts)
+    ax1.plot(pts[:, 0], pts[:, 1], "-o", color=C_RED, markersize=3.8, lw=1.6, label="负梯度迭代轨迹")
+    ax1.scatter([0], [0], color=C_GREEN, s=55, zorder=5, label=r"唯一碗底 $\theta^*$")
+    ax1.set_xlim(-2.5, 2.5)
+    ax1.set_ylim(-2.5, 2.5)
+    ax1.legend(loc="lower right", fontsize=8.2, frameon=True, facecolor="white")
+
+    # Panel 2: 半正定平坦山谷
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, r"半正定退化长槽 ($\lambda_1=4, \lambda_2=0$)", r"参数 $\theta_1$", r"参数 $\theta_2$")
+    Z_psd = 0.5 * (4.0 * U2 ** 2)
+    ax2.contourf(T1, T2, Z_psd, levels=12, cmap="Blues", alpha=0.55)
+    ax2.contour(T1, T2, Z_psd, levels=[0.3, 1.2, 2.8, 5.0], colors=C_NAVY, linewidths=1.1, alpha=0.7)
+    line_t = np.linspace(-2.3, 2.3, 50)
+    ax2.plot(line_t * np.cos(ang), line_t * np.sin(ang), color=C_AMBER, lw=2.6, ls="--", label="零特征值谷底线（无穷多解）")
+    ax2.set_xlim(-2.5, 2.5)
+    ax2.set_ylim(-2.5, 2.5)
+    ax2.legend(loc="lower right", fontsize=8.2, frameon=True, facecolor="white")
+
+    # Panel 3: 真实 float64 中心差分 vs 前向差分 U 型误差曲线
+    ax3 = fig.add_subplot(gs[0, 2])
+    style_axis(ax3, "float64 数值微分总误差 U 型曲线", r"扰动步长 $\epsilon$", "相对梯度误差")
+    eps_arr = np.logspace(-15, -1, 60)
+    x0 = 1.3
+    f = lambda x: np.sin(x) + 0.5 * np.exp(x)
+    df_true = np.cos(x0) + 0.5 * np.exp(x0)
+    err_fwd = np.abs((f(x0 + eps_arr) - f(x0)) / eps_arr - df_true) / abs(df_true)
+    err_ctr = np.abs((f(x0 + eps_arr) - f(x0 - eps_arr)) / (2.0 * eps_arr) - df_true) / abs(df_true)
+
+    ax3.loglog(eps_arr, err_fwd, "--", color=C_AMBER, lw=1.7, label=r"前向差分 $O(\epsilon)$")
+    ax3.loglog(eps_arr, err_ctr, "-", color=C_BLUE, lw=2.2, label=r"中心差分 $O(\epsilon^2)+O(\epsilon_{\mathrm{mach}}/\epsilon)$")
+    best_idx = int(np.argmin(err_ctr))
+    ax3.scatter([eps_arr[best_idx]], [err_ctr[best_idx]], color=C_GREEN, s=55, zorder=5)
+    ax3.annotate("甜蜜点 $\\epsilon \\approx 10^{-6}$",
+                 xy=(eps_arr[best_idx], err_ctr[best_idx]),
+                 xytext=(1e-11, 2e-11),
+                 fontsize=8.5, fontweight="bold", color=C_TEAL,
+                 arrowprops=dict(arrowstyle="->", color=C_TEAL, lw=1.1))
+    ax3.set_ylim(1e-13, 1e0)
+    ax3.legend(loc="upper left", fontsize=7.9, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch01_quadratic_contours_and_gradcheck.png")
+
+
+# ==================== 5. Day 01 NumPy 广播膨胀陷阱左右对称图 ====================
+def make_ch01_broadcasting():
+    fig = plt.figure(figsize=(11.8, 4.1))
+    add_outer_card(fig)
+    ax = fig.add_axes([0.02, 0.03, 0.96, 0.94])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.91, "NumPy 广播机制（右对齐、左补 1、长度 1 拉伸）：隐形膨胀陷阱 vs 工程防呆规范",
+            ha="center", va="center", fontsize=12.6, fontweight="bold", color=C_NAVY)
+
+    # 左右严格对称两张大子卡：左中心 0.265 (宽 0.43)，右中心 0.735 (宽 0.43)
+    left_panel = FancyBboxPatch((0.04, 0.08), 0.44, 0.74, boxstyle="round,pad=0.01,rounding_size=0.025",
+                                facecolor=C_LIGHT_RED, edgecolor=C_RED, linewidth=1.4)
+    right_panel = FancyBboxPatch((0.52, 0.08), 0.44, 0.74, boxstyle="round,pad=0.01,rounding_size=0.025",
+                                 facecolor=C_LIGHT_GREEN, edgecolor=C_GREEN, linewidth=1.4)
+    ax.add_patch(left_panel)
+    ax.add_patch(right_panel)
+
+    ax.text(0.26, 0.75, "错误示范：(100, 1) - (100,) 静默膨胀为方阵", ha="center", va="center", fontsize=11, fontweight="bold", color=C_RED)
+    draw_box(ax, 0.148, 0.56, 0.165, 0.17, "X @ theta", "二维列向量\nShape: (100, 1)", fc="white", ec=C_BLUE, tc=C_NAVY, fs=9.8, sub_fs=8.4)
+    ax.text(0.26, 0.56, "−", ha="center", va="center", fontsize=16, fontweight="bold", color=C_RED)
+    draw_box(ax, 0.372, 0.56, 0.165, 0.17, "一维标签 y", "原 (100,)\n左补 1 → (1, 100)", fc="white", ec=C_AMBER, tc=C_DARK_AMBER, fs=9.8, sub_fs=8.4)
+    draw_arrow(ax, 0.26, 0.46, 0.26, 0.36, color=C_RED, lw=1.8)
+    draw_box(ax, 0.26, 0.23, 0.385, 0.20, "灾难结果：err 膨胀为 (100, 100) 方阵",
+             r"程序不报语法错，但第 (i, j) 格算成了 $\hat{y}^{(i)} - y^{(j)}$" + "\n均值与梯度全部算错，且百倍吞噬内存",
+             fc="white", ec=C_RED, tc=C_RED, fs=9.8, sub_fs=8.3)
+
+    ax.text(0.74, 0.75, "标准规范：reshape(-1, 1) 锁死二维列向量", ha="center", va="center", fontsize=11, fontweight="bold", color=C_TEAL)
+    draw_box(ax, 0.628, 0.56, 0.165, 0.17, "X @ theta", "二维列向量\nShape: (100, 1)", fc="white", ec=C_BLUE, tc=C_NAVY, fs=9.8, sub_fs=8.4)
+    ax.text(0.74, 0.56, "−", ha="center", va="center", fontsize=16, fontweight="bold", color=C_TEAL)
+    draw_box(ax, 0.852, 0.56, 0.165, 0.17, "y.reshape(-1,1)", "严格二维列向量\nShape: (100, 1)", fc="white", ec=C_GREEN, tc=C_TEAL, fs=9.8, sub_fs=8.4)
+    draw_arrow(ax, 0.74, 0.46, 0.74, 0.36, color=C_GREEN, lw=1.8)
+    draw_box(ax, 0.74, 0.23, 0.385, 0.20, "精准结果：err 保持为 (100, 1) 列向量",
+             r"逐样本严格一一对应相减 $e^{(i)} = \hat{y}^{(i)} - y^{(i)}$" + "\n配合 keepdims=True 与 assert 形状护栏彻底杜绝隐患",
+             fc="white", ec=C_GREEN, tc=C_TEAL, fs=9.8, sub_fs=8.3)
+
+    save_clean(fig, "ch01_broadcasting_trap_diagram.png")
+
+
+# ==================== 6. Day 02 标准化加速与列空间正交投影 ====================
+def make_ch02_standardization_and_projection():
+    fig = plt.figure(figsize=(12.2, 4.6))
+    add_outer_card(fig)
+    fig.suptitle("Day 02 线性回归核心几何：特征标准化消除锯齿震荡（左）与正规方程列空间正交投影（右）",
+                 fontsize=12.6, fontweight="bold", color=C_NAVY, y=0.94)
+
+    gs = fig.add_gridspec(1, 2, left=0.07, right=0.94, bottom=0.14, top=0.80, wspace=0.24)
+
+    # 左图：标准化前后真实等高线轨迹对比（归一化到相对最优解偏移坐标）
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "Z-score 标准化前后梯度下降轨迹对比", r"权重偏移 $\Delta \theta_1$", r"权重偏移 $\Delta \theta_2$")
+    u = np.linspace(-2.2, 2.2, 150)
+    v = np.linspace(-2.2, 2.2, 150)
+    U, V = np.meshgrid(u, v)
+    ax1.contour(U, V, 0.5 * (U ** 2 + 14.0 * V ** 2), levels=[0.5, 2.0, 5.0, 10.0], colors=C_RED, linestyles="--", alpha=0.38, linewidths=1.0)
+    ax1.contour(U, V, 0.5 * (1.2 * U ** 2 + 1.0 * V ** 2), levels=[0.3, 1.0, 2.2, 3.8], colors=C_BLUE, alpha=0.55, linewidths=1.1)
+
+    # 病态轨迹 vs 标准化轨迹
+    p_bad = np.array([-1.95, 1.15])
+    bad_hist = [p_bad.copy()]
+    H_bad = np.array([[1.0, 0.0], [0.0, 14.0]])
+    for _ in range(16):
+        p_bad = p_bad - 0.128 * (H_bad @ p_bad)
+        bad_hist.append(p_bad.copy())
+    bad_hist = np.array(bad_hist)
+
+    p_good = np.array([-1.95, 1.15])
+    good_hist = [p_good.copy()]
+    H_good = np.array([[1.2, 0.15], [0.15, 1.0]])
+    for _ in range(10):
+        p_good = p_good - 0.65 * (H_good @ p_good)
+        good_hist.append(p_good.copy())
+    good_hist = np.array(good_hist)
+
+    ax1.plot(bad_hist[:, 0], bad_hist[:, 1], "--o", color=C_RED, markersize=3.5, lw=1.4, label=r"未标准化 ($\kappa \gg 1$，步长受限剧烈震荡)")
+    ax1.plot(good_hist[:, 0], good_hist[:, 1], "-s", color=C_GREEN, markersize=4.0, lw=2.0, label=r"Z-score 标准化后 ($\kappa \approx 1$，笔直收敛)")
+    ax1.scatter([0], [0], color=C_NAVY, s=65, zorder=6, label=r"最优解 $\Delta\theta = 0$")
+    ax1.set_xlim(-2.2, 2.2)
+    ax1.set_ylim(-2.2, 2.2)
+    ax1.legend(loc="lower right", fontsize=8.3, frameon=True, facecolor="white")
+
+    # 右图：2D 画布绘制清晰立体的列空间 C(X) 正交投影几何
+    ax2 = fig.add_subplot(gs[0, 1])
+    ax2.set_facecolor(C_BG)
+    for sp in ax2.spines.values():
+        sp.set_color(C_BORDER)
+    ax2.set_xticks([])
+    ax2.set_yticks([])
+    ax2.set_xlim(0, 10)
+    ax2.set_ylim(0, 7.2)
+    ax2.set_title(r"正规方程几何本质：样本空间 $\mathbb{R}^n$ 列空间正交投影", fontsize=11.5, fontweight="bold", color=C_NAVY, pad=10)
+
+    # 绘制平行四边形平面 R(X)
+    plane_xy = np.array([[0.8, 1.1], [6.9, 1.1], [9.2, 3.2], [3.1, 3.2]])
+    poly = patches.Polygon(plane_xy, closed=True, facecolor="#DBEAFE", edgecolor=C_BLUE, lw=1.5, alpha=0.85)
+    ax2.add_patch(poly)
+    ax2.text(2.45, 1.45, r"列空间平面 $\mathcal{R}(X) = \{X\theta : \theta \in \mathbb{R}^{d+1}\}$", fontsize=9.3, fontweight="bold", color=C_NAVY)
+
+    O = np.array([2.5, 2.0])
+    Y_hat = np.array([6.3, 2.35])
+    Y_obs = np.array([6.3, 5.85])
+    Y_other = np.array([4.3, 2.75])
+
+    ax2.scatter([O[0]], [O[1]], color=C_SLATE, s=30, zorder=5)
+    ax2.text(O[0] - 0.35, O[1] - 0.3, r"$\mathbf{0}$", fontsize=10, fontweight="bold", color=C_SLATE)
+
+    # 向量箭头
+    draw_arrow(ax2, O[0], O[1], Y_obs[0], Y_obs[1], color=C_AMBER, lw=2.3)
+    ax2.text(1.35, 4.45, r"观测标签向量 $\vec{y} \in \mathbb{R}^n$", fontsize=9.6, fontweight="bold", color=C_DARK_AMBER)
+
+    draw_arrow(ax2, O[0], O[1], Y_hat[0], Y_hat[1], color=C_GREEN, lw=2.3)
+    ax2.text(4.8, 1.75, r"最优垂足 $\hat{y}^* = X\theta^* = H\vec{y}$", fontsize=9.4, fontweight="bold", color=C_TEAL)
+
+    draw_arrow(ax2, Y_hat[0], Y_hat[1], Y_obs[0], Y_obs[1], color=C_RED, lw=2.2)
+    ax2.text(6.55, 4.2, "最优残差 $e = \\vec{y} - X\\theta^*$\n$e \\perp \\mathcal{R}(X) \\Leftrightarrow X^\\top e = \\mathbf{0}$",
+             fontsize=9.2, fontweight="bold", color=C_RED,
+             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=C_RED, lw=0.9))
+
+    # 直角标记
+    ax2.plot([6.02, 6.02, 6.30], [2.32, 2.62, 2.65], color=C_RED, lw=1.4)
+
+    # 任意非最优斜边对比
+    ax2.plot([O[0], Y_other[0]], [O[1], Y_other[1]], color=C_MUTED, lw=1.2, ls=":")
+    ax2.plot([Y_other[0], Y_obs[0]], [Y_other[1], Y_obs[1]], color=C_MUTED, lw=1.4, ls="--")
+    ax2.scatter([Y_other[0]], [Y_other[1]], color=C_MUTED, s=25)
+    ax2.text(3.05, 2.9, r"任意猜测 $X\theta$", fontsize=8.6, color=C_SLATE)
+    ax2.text(4.65, 4.95, "斜边更长", fontsize=8.5, color=C_MUTED, rotation=48)
+
+    save_clean(fig, "ch02_gd_standardization_and_projection.png")
+
+
+# ==================== 7. Day 02 噪声分布 MLE 与 LWR 带宽对比 ====================
+def make_ch02_mle_and_lwr():
+    fig = plt.figure(figsize=(12.2, 4.5))
+    add_outer_card(fig)
+    fig.suptitle("Day 02 概率视角与非参数拓展：高斯/拉普拉斯噪声鲁棒对比（左）与 LWR 局部加权带宽控制（右）",
+                 fontsize=12.5, fontweight="bold", color=C_NAVY, y=0.94)
+
+    gs = fig.add_gridspec(1, 2, left=0.07, right=0.95, bottom=0.15, top=0.80, wspace=0.23)
+
+    # 左图：带离群点的回归 MSE vs MAE
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "厚尾异常点下：高斯 MLE (MSE) vs 拉普拉斯 MLE (MAE)", "输入特征 x", "连续目标 y")
+    rng = np.random.default_rng(12)
+    x = np.linspace(0.5, 5.5, 18)
+    y = 1.2 + 0.9 * x + rng.normal(0, 0.22, size=len(x))
+    x_all = np.append(x, [5.0, 5.3])
+    y_all = np.append(y, [11.5, 12.2])  # 两个厚尾异常点
+
+    # OLS (MSE)
+    X_aug = np.column_stack([np.ones_like(x_all), x_all])
+    th_mse = np.linalg.solve(X_aug.T @ X_aug, X_aug.T @ y_all)
+
+    # IRLS 近似求解 L1 (MAE)
+    th_mae = th_mse.copy()
+    for _ in range(40):
+        r = np.maximum(np.abs(y_all - X_aug @ th_mae), 1e-4)
+        w = 1.0 / r
+        th_mae = np.linalg.solve(X_aug.T @ (X_aug * w[:, None]), X_aug.T @ (y_all * w))
+
+    xx = np.linspace(0.3, 5.7, 100)
+    ax1.scatter(x, y, color=C_BLUE, s=36, alpha=0.85, label="正常观测样本")
+    ax1.scatter([5.0, 5.3], [11.5, 12.2], color=C_RED, marker="^", s=70, zorder=5, label="厚尾离群异常样本")
+    ax1.plot(xx, th_mse[0] + th_mse[1] * xx, "--", color=C_AMBER, lw=2.2, label="高斯噪声 MLE → MSE（被异常点拉偏）")
+    ax1.plot(xx, th_mae[0] + th_mae[1] * xx, "-", color=C_GREEN, lw=2.4, label="拉普拉斯 MLE → MAE（稳健贴合主干）")
+    ax1.legend(loc="upper left", fontsize=8.3, frameon=True, facecolor="white")
+
+    # 右图：LWR 不同带宽 tau 拟合正弦非线性数据
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, r"局部加权线性回归 (LWR) 带宽 $\tau$ 的偏差-方差权衡", "输入特征 x", "预测值 y")
+    xs = np.linspace(0.0, 6.2, 48)
+    ys = np.sin(xs) + rng.normal(0, 0.14, size=len(xs))
+    Xs_aug = np.column_stack([np.ones_like(xs), xs])
+    grid = np.linspace(0.0, 6.2, 180)
+
+    def lwr_curve(tau):
+        out = []
+        for xq in grid:
+            w = np.exp(-((xs - xq) ** 2) / (2.0 * tau ** 2))
+            A = Xs_aug.T @ (Xs_aug * w[:, None]) + 1e-8 * np.eye(2)
+            b = Xs_aug.T @ (ys * w)
+            th = np.linalg.solve(A, b)
+            out.append(th[0] + th[1] * xq)
+        return np.array(out)
+
+    ax2.scatter(xs, ys, color=C_SLATE, s=24, alpha=0.65, label="带噪非线性训练点")
+    ax2.plot(grid, lwr_curve(0.09), ":", color=C_RED, lw=1.7, label=r"$\tau = 0.09$（过窄：高频抖动过拟合）")
+    ax2.plot(grid, lwr_curve(0.42), "-", color=C_BLUE, lw=2.5, label=r"$\tau = 0.42$（适中：平滑追踪真实曲率）")
+    ax2.plot(grid, lwr_curve(4.0), "--", color=C_AMBER, lw=1.9, label=r"$\tau = 4.00$（过宽：退化为全局直线欠拟合）")
+    ax2.set_ylim(-1.55, 1.55)
+    ax2.legend(loc="lower left", fontsize=8.1, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch02_noise_mle_and_lwr_bandwidth.png")
+
+
+# ==================== 8. Day 03 从线性打分到三大分类分支对称架构图 ====================
+def make_ch03_framework():
+    fig = plt.figure(figsize=(12.2, 5.2))
+    add_outer_card(fig)
+    ax = fig.add_axes([0.02, 0.03, 0.96, 0.94])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.93, "Day 03 从回归到二分类：线性打分的三条演化分支与优化求解全景图",
+            ha="center", va="center", fontsize=13, fontweight="bold", color=C_NAVY)
+
+    # 顶部居中公共起点
+    draw_box(ax, 0.50, 0.78, 0.38, 0.13,
+             "公共线性打分（Logit / 超平面有向距离）",
+             r"$z = \theta^\top x = \theta_0 + \theta_1 x_1 + \dots + \theta_d x_d \in (-\infty, +\infty)$",
+             fc=C_LIGHT_BLUE, ec=C_NAVY, tc=C_NAVY, fs=10.5, sub_fs=9.0, lw=1.7)
+
+    # 三条分支严格三等分对称：cx = 0.18, 0.50, 0.82，等宽 0.276
+    draw_arrow(ax, 0.38, 0.71, 0.18, 0.625, color=C_AMBER, lw=1.7)
+    draw_arrow(ax, 0.50, 0.71, 0.50, 0.625, color=C_BLUE, lw=2.0)
+    draw_arrow(ax, 0.62, 0.71, 0.82, 0.625, color=C_SLATE, lw=1.7)
+
+    draw_box(
+        ax, 0.18, 0.455, 0.276, 0.32,
+        "分支 A：恒等映射（直接用 OLS）",
+        r"激活: $h(x) = z \in (-\infty, +\infty)$" + "\n"
+        r"损失: 平方误差 $\frac{1}{2}(z - y)^2$" + "\n"
+        "痛点 1: 输出越出 [0,1] 无概率语义\n痛点 2: 远端正确正例强行压平直线\n导致阈值 0.5 严重偏移误判",
+        fc=C_LIGHT_AMBER, ec=C_AMBER, tc=C_DARK_AMBER, fs=10.0, sub_fs=8.4
+    )
+    draw_box(
+        ax, 0.50, 0.455, 0.276, 0.32,
+        "分支 B：Sigmoid 映射（逻辑回归）",
+        r"激活: $g(z) = 1 / (1 + e^{-z}) \in (0, 1)$" + "\n"
+        r"本质: 对数几率 $\ln\frac{p}{1-p} = \theta^\top x$" + "\n"
+        "建模: 伯努利极大似然 → 二元交叉熵 BCE\n"
+        r"梯度抵消: $\partial L / \partial z = p - y$（无死锁）" + "\n"
+        r"决策面: $\theta^\top x = 0$（稳健线性边界）",
+        fc=C_LIGHT_GREEN, ec=C_GREEN, tc=C_TEAL, fs=10.1, sub_fs=8.35, lw=1.9
+    )
+    draw_box(
+        ax, 0.82, 0.455, 0.276, 0.32,
+        "分支 C：硬阶跃映射（感知机）",
+        r"激活: $g(z) = \mathbb{I}[z \geq 0] \in \{0, 1\}$" + "\n"
+        r"更新: $\theta \leftarrow \theta + \alpha (y - \hat{y}) x$" + "\n"
+        "特点: 仅错分样本推动超平面法向量旋转\n局限 1: 无概率输出、非极大似然导出\n局限 2: 线性不可分时永不收敛持续震荡",
+        fc=C_BG, ec=C_SLATE, tc=C_SLATE, fs=10.0, sub_fs=8.4
+    )
+
+    # 底部居中：逻辑回归全局凸性与双优化引擎对比
+    draw_arrow(ax, 0.50, 0.288, 0.50, 0.215, color=C_GREEN, lw=1.9)
+    draw_box(
+        ax, 0.50, 0.12, 0.876, 0.155,
+        r"逻辑回归全局凸性定理：海森矩阵 $H = \frac{1}{n} X^\top D X \succeq 0$（绝无局部最优陷阱）",
+        r"一阶 BGD / Mini-batch SGD：每步 $O(nd)$ 适配百万维高维稀疏场景   |   二阶牛顿法（Fisher Scoring）：局部二次碗逼近 6 步达 $10^{-16}$，单步 $O(nd^2 + d^3)$ 统治低维建模",
+        fc=C_LIGHT_VIOLET, ec=C_VIOLET, tc="#5B21B6", fs=10.0, sub_fs=8.4
+    )
+
+    save_clean(fig, "ch03_classification_branch_framework.png")
+
+
+# ==================== 9. Day 03 离群点破坏力与 BCE vs MSE 梯度死锁 ====================
+def make_ch03_outlier_and_loss():
+    fig = plt.figure(figsize=(12.2, 4.6))
+    add_outer_card(fig)
+    fig.suptitle("Day 03 逻辑回归两大核心直觉：抗极端离群点边界（左）与交叉熵消除 MSE 饱和梯度死锁（右）",
+                 fontsize=12.5, fontweight="bold", color=C_NAVY, y=0.94)
+
+    gs = fig.add_gridspec(1, 2, left=0.07, right=0.95, bottom=0.15, top=0.80, wspace=0.23)
+
+    # 左图：1D 离群点实验（取 x_outlier = 18 便于清晰看清整段视觉比例）
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "远端恶性样本 (x = 18) 拽垮 OLS vs 逻辑回归稳健", "肿瘤直径特征 x", "预测值 / 正类概率 p")
+    xs = np.array([1.0, 1.5, 2.0, 2.5, 3.5, 4.0, 4.5, 5.0, 18.0])
+    ys = np.array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+    Xa = np.column_stack([np.ones_like(xs), xs])
+    th_ols = np.linalg.solve(Xa.T @ Xa, Xa.T @ ys)
+    thr_ols = (0.5 - th_ols[0]) / th_ols[1]
+
+    # Newton 求解 1D LR
+    th_lr = np.zeros(2)
+    for _ in range(25):
+        p = 1.0 / (1.0 + np.exp(-(Xa @ th_lr)))
+        g = (Xa.T @ (p - ys)) / len(ys) + np.array([0.0, 1e-4 * th_lr[1]])
+        w = p * (1.0 - p)
+        H = (Xa.T @ (Xa * w[:, None])) / len(ys) + np.diag([1e-9, 1e-4])
+        th_lr -= np.linalg.solve(H, g)
+    thr_lr = -th_lr[0] / th_lr[1]
+
+    grid = np.linspace(0.0, 19.0, 300)
+    ax1.axhline(0.5, color=C_MUTED, ls=":", lw=1.1)
+    ax1.plot(grid, th_ols[0] + th_ols[1] * grid, "--", color=C_AMBER, lw=2.2, label=f"最小二乘 OLS（阈值漂移至 x={thr_ols:.2f}，漏诊）")
+    ax1.plot(grid, 1.0 / (1.0 + np.exp(-(th_lr[0] + th_lr[1] * grid))), "-", color=C_BLUE, lw=2.6, label=f"逻辑回归 Sigmoid（阈值稳守 x={thr_lr:.2f}，全对）")
+    ax1.scatter(xs[:4], ys[:4], color=C_BLUE, s=48, zorder=5, label="良性样本 (y = 0)")
+    ax1.scatter(xs[4:8], ys[4:8], color=C_GREEN, s=48, zorder=5, label="常规恶性样本 (y = 1)")
+    ax1.scatter([xs[8]], [ys[8]], color=C_RED, marker="D", s=68, zorder=6, label="远端明显恶性样本 (x = 18)")
+    ax1.axvline(thr_lr, color=C_BLUE, ls="--", lw=1.1, alpha=0.6)
+    ax1.axvline(thr_ols, color=C_AMBER, ls="--", lw=1.1, alpha=0.7)
+    ax1.set_ylim(-0.15, 1.28)
+    ax1.legend(loc="center right", fontsize=8.0, frameon=True, facecolor="white")
+
+    # 右图：真实 y = 1 时 BCE vs MSE 的损失与梯度对比
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, "真实标签 y = 1 时：BCE 与 MSE 的梯度模长对比", r"线性打分 Logit $z = \theta^\top x$", r"关于 z 的梯度模长 $|\partial L / \partial z|$")
+    z = np.linspace(-7.5, 5.5, 300)
+    p = 1.0 / (1.0 + np.exp(-z))
+    grad_bce = np.abs(p - 1.0)
+    grad_mse = np.abs(p - 1.0) * p * (1.0 - p)
+
+    ax2.fill_between(z, 0, 1.08, where=(z <= -2.5), color="#FEE2E2", alpha=0.55, label="极度自信但完全预测错误区 (z < -2.5)")
+    ax2.plot(z, grad_bce, "-", color=C_BLUE, lw=2.6, label=r"交叉熵 BCE 梯度 $|p - y|$（错得越狠，推力越满）")
+    ax2.plot(z, grad_mse, "--", color=C_RED, lw=2.3, label=r"平方损失 MSE 梯度 $|p - y|p(1-p)$（饱和坍缩死锁）")
+
+    z_demo = -5.0
+    p_demo = 1.0 / (1.0 + np.exp(-z_demo))
+    ax2.scatter([z_demo, z_demo], [abs(p_demo - 1), abs(p_demo - 1) * p_demo * (1 - p_demo)], color=[C_BLUE, C_RED], s=50, zorder=6)
+    ax2.annotate("z = -5 时:\nBCE 梯度 = 0.993\nMSE 梯度 = 0.0066 (衰减 150 倍)",
+                 xy=(-5.0, 0.01), xytext=(-7.1, 0.42),
+                 fontsize=8.4, fontweight="bold", color=C_RED,
+                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=C_RED, lw=0.9),
+                 arrowprops=dict(arrowstyle="->", color=C_RED, lw=1.2))
+    ax2.set_ylim(-0.04, 1.12)
+    ax2.legend(loc="upper right", fontsize=8.0, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch03_outlier_and_bce_vs_mse.png")
+
+
+# ==================== 10. Day 03 牛顿法二次收敛 vs 线性可分权重爆炸 ====================
+def make_ch03_newton_and_explosion():
+    fig = plt.figure(figsize=(12.2, 4.6))
+    add_outer_card(fig)
+    fig.suptitle("Day 03 二阶优化与正则化：牛顿法 6 步二次收敛奇迹（左）与线性可分无正则权重爆炸（右）",
+                 fontsize=12.5, fontweight="bold", color=C_NAVY, y=0.94)
+
+    gs = fig.add_gridspec(1, 2, left=0.07, right=0.95, bottom=0.15, top=0.80, wspace=0.23)
+
+    # 左图：实测 Newton vs BGD 梯度范数对数收敛曲线
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "实测梯度范数收敛对比：二阶牛顿法 vs 一阶 BGD", "迭代步数 Iteration k", r"梯度范数 $\|\nabla_\theta J(\theta)\|_2$（对数坐标）")
+    rng = np.random.default_rng(42)
+    X_raw = rng.normal(0.0, 1.5, size=(300, 2))
+    X_raw[:, 1] *= 20.0
+    logits = -0.5 + 1.8 * X_raw[:, 0:1] - 0.12 * X_raw[:, 1:2]
+    y_bin = (rng.uniform(0, 1, size=(300, 1)) < (1.0 / (1.0 + np.exp(-logits)))).astype(float)
+    X_std = (X_raw - X_raw.mean(0, keepdims=True)) / (X_raw.std(0, keepdims=True) + 1e-8)
+    X_aug = np.hstack([np.ones((300, 1)), X_std])
+    I_reg = np.diag([0.0, 1.0, 1.0])
+    reg = 1e-2
+
+    # Newton
+    th = np.zeros((3, 1))
+    nt_gn = []
+    for _ in range(10):
+        p = 1.0 / (1.0 + np.exp(-(X_aug @ th)))
+        g = (X_aug.T @ (p - y_bin)) / 300.0 + reg * (I_reg @ th)
+        nt_gn.append(max(float(np.linalg.norm(g)), 1e-17))
+        if nt_gn[-1] < 1e-15:
+            break
+        w = p * (1.0 - p)
+        H = (X_aug.T @ (X_aug * w)) / 300.0 + reg * I_reg
+        th -= np.linalg.solve(H, g)
+
+    # BGD
+    th_g = np.zeros((3, 1))
+    gd_gn = []
+    for _ in range(200):
+        p = 1.0 / (1.0 + np.exp(-(X_aug @ th_g)))
+        g = (X_aug.T @ (p - y_bin)) / 300.0 + reg * (I_reg @ th_g)
+        gd_gn.append(float(np.linalg.norm(g)))
+        th_g -= 0.5 * g
+
+    ax1.semilogy(range(len(nt_gn)), nt_gn, "-o", color=C_VIOLET, lw=2.5, markersize=5.5, label="二阶牛顿法（6 步直达 1.17e-16 机器极限）")
+    ax1.semilogy(range(len(gd_gn)), gd_gn, "-", color=C_AMBER, lw=2.0, label="一阶 BGD (lr=0.5，200 步仅降至 2e-4)")
+    ax1.annotate("二次收敛：有效零位数每步翻倍\n1e-3 → 1e-5 → 1e-9 → 1e-16",
+                 xy=(6, nt_gn[-1]), xytext=(38, 1e-13),
+                 fontsize=8.5, fontweight="bold", color=C_VIOLET,
+                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=C_VIOLET, lw=0.9),
+                 arrowprops=dict(arrowstyle="->", color=C_VIOLET, lw=1.2))
+    ax1.set_xlim(-3, 200)
+    ax1.set_ylim(1e-17, 1e0)
+    ax1.legend(loc="upper right", fontsize=8.1, frameon=True, facecolor="white")
+
+    # 右图：完全线性可分数据上无正则逻辑回归 ||theta||_2 发散 vs L2 正则稳定
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, "完全线性可分数据：无正则 MLE 权重爆炸 vs L2 正则收敛", "梯度下降迭代步数 Epochs", r"参数向量模长 $\|\theta\|_2$")
+    X_sep = np.vstack([rng.normal([0.8, 3.0], 0.4, (40, 2)), rng.normal([3.2, 1.0], 0.4, (40, 2))])
+    y_sep = np.vstack([np.zeros((40, 1)), np.ones((40, 1))])
+    Xa_sep = np.hstack([np.ones((80, 1)), X_sep])
+
+    th_u = np.zeros((3, 1))
+    th_r = np.zeros((3, 1))
+    norm_u, norm_r = [], []
+    steps = np.arange(1, 1501)
+    for _ in steps:
+        pu = 1.0 / (1.0 + np.exp(-(Xa_sep @ th_u)))
+        th_u -= 0.5 * ((Xa_sep.T @ (pu - y_sep)) / 80.0)
+        norm_u.append(float(np.linalg.norm(th_u)))
+
+        pr = 1.0 / (1.0 + np.exp(-(Xa_sep @ th_r)))
+        gr = (Xa_sep.T @ (pr - y_sep)) / 80.0 + 0.05 * (I_reg @ th_r)
+        th_r -= 0.5 * gr
+        norm_r.append(float(np.linalg.norm(th_r)))
+
+    ax2.plot(steps, norm_u, "-", color=C_RED, lw=2.4, label=r"无正则 MLE ($\lambda=0$：为推概率至 0/1 持续发散)")
+    ax2.plot(steps, norm_r, "--", color=C_GREEN, lw=2.4, label=r"加 L2 正则 ($\lambda=0.05$：迅速锁定唯一有限最优解)")
+    ax2.annotate(r"斜率永不封顶，趋向 $+\infty$" + "\n导致测试集极端过拟合与溢出",
+                 xy=(1350, norm_u[1349]), xytext=(520, 3.7),
+                 fontsize=8.4, fontweight="bold", color=C_RED,
+                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=C_RED, lw=0.9),
+                 arrowprops=dict(arrowstyle="->", color=C_RED, lw=1.2))
+    ax2.legend(loc="upper left", fontsize=8.1, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch03_newton_vs_gd_and_separable_explosion.png")
+
+
+if __name__ == "__main__":
+    make_hero_banner()
+    make_ch00_roadmap()
+    make_ch01_framework()
+    make_ch01_quadratic_and_gradcheck()
+    make_ch01_broadcasting()
+    make_ch02_standardization_and_projection()
+    make_ch02_mle_and_lwr()
+    make_ch03_framework()
+    make_ch03_outlier_and_loss()
+    make_ch03_newton_and_explosion()
+    print("All 10 high-DPI figures generated successfully.")

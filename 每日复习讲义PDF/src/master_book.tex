@@ -1,0 +1,212 @@
+\documentclass[11pt, a4paper, UTF8]{ctexart}
+
+% ==================== 页面与对称几何布局 ====================
+\usepackage[top=2.2cm, bottom=2.2cm, left=2.0cm, right=2.0cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small, labelfont={bf, color=PrimaryBlue}, labelsep=colon, justification=centering]{caption}
+
+% ==================== 数学与符号宏包 ====================
+\usepackage{amsmath, amssymb, amsthm, bm, mathtools}
+
+% ==================== 颜色、语义框体与图表 ====================
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{booktabs, tabularx, longtable, array}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, decorations.pathreplacing}
+
+% ==================== 舒适学术色板（与 GitHub 可视化图表严格统一） ====================
+\definecolor{PrimaryBlue}{HTML}{1E3A8A}
+\definecolor{LightBlue}{HTML}{EFF6FF}
+\definecolor{TealCyan}{HTML}{0F766E}
+\definecolor{LightTeal}{HTML}{F0FDFA}
+\definecolor{RoyalViolet}{HTML}{5B21B6}
+\definecolor{LightViolet}{HTML}{FAF8FF}
+\definecolor{AccentAmber}{HTML}{B45309}
+\definecolor{LightAmber}{HTML}{FFFBEB}
+\definecolor{SuccessGreen}{HTML}{047857}
+\definecolor{LightGreen}{HTML}{ECFDF5}
+\definecolor{ErrorRed}{HTML}{B91C1C}
+\definecolor{LightRed}{HTML}{FEF2F2}
+\definecolor{SlateGray}{HTML}{475569}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{CBD5E1}
+\definecolor{CodeKeyword}{HTML}{1D4ED8}
+\definecolor{CodeComment}{HTML}{64748B}
+\definecolor{CodeString}{HTML}{047857}
+
+% ==================== 代码高亮配置 ====================
+\usepackage{listings}
+\lstdefinestyle{pythonstyle}{
+    language=Python,
+    backgroundcolor=\color{CodeBg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{CodeKeyword}\bfseries,
+    commentstyle=\color{CodeComment}\itshape,
+    stringstyle=\color{CodeString},
+    numberstyle=\tiny\color{CodeComment},
+    numbers=left,
+    numbersep=8pt,
+    stepnumber=1,
+    frame=single,
+    rulecolor=\color{CodeBorder},
+    breaklines=true,
+    breakatwhitespace=false,
+    showstringspaces=false,
+    tabsize=4,
+    xleftmargin=14pt,
+    xrightmargin=6pt,
+    framexleftmargin=10pt,
+    framexrightmargin=4pt,
+    aboveskip=8pt,
+    belowskip=8pt,
+    keepspaces=true,
+    columns=flexible
+}
+\lstset{style=pythonstyle}
+
+% ==================== 七类色彩分明教学语义框（板块区分） ====================
+% 1. 核心直觉与前因后果（翡翠青左边框）
+\newtcolorbox{intuitionbox}[1][核心直觉与前因后果]{
+    enhanced, breakable,
+    colback=LightTeal, colframe=TealCyan,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 2. 严谨数学推导（紫罗兰学术框）
+\newtcolorbox{mathbox}[1][严谨数学推导（零跳步版）]{
+    enhanced, breakable,
+    colback=LightViolet, colframe=RoyalViolet,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 3. 保姆级代码函数与维度词典（深海蓝清爽框）
+\newtcolorbox{codenotebox}[1][零门槛保姆级函数与张量维度词典]{
+    enhanced, breakable,
+    colback=LightBlue!75, colframe=PrimaryBlue,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 4. 算法岗面试高频追问与工程边界（温润琥珀框）
+\newtcolorbox{interviewbox}[1][算法岗实习高频追问与工程边界]{
+    enhanced, breakable,
+    colback=LightAmber, colframe=AccentAmber,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 5. 随堂分层检验习题框（岩灰靛蓝框）
+\newtcolorbox{homeworkbox}[1][随堂分层水平检验习题]{
+    enhanced, breakable,
+    colback=CodeBg, colframe=SlateGray,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 6. 随堂检验标准解析与亮点肯定（森林绿框）
+\newtcolorbox{quizbox}[1][随堂检验标准解析与亮点肯定]{
+    enhanced, breakable,
+    colback=LightGreen, colframe=SuccessGreen,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% 7. 错因精准诊断与避坑清单（珊瑚红框）
+\newtcolorbox{errorbox}[1][错因精准诊断与避坑清单]{
+    enhanced, breakable,
+    colback=LightRed, colframe=ErrorRed,
+    fonttitle=\bfseries, title={#1},
+    boxrule=0.75pt, leftrule=3.6pt, arc=3pt
+}
+
+% ==================== 超链接与 PDF 书签 ====================
+\usepackage[colorlinks=true, linkcolor=PrimaryBlue, urlcolor=PrimaryBlue, citecolor=PrimaryBlue, bookmarksnumbered=true]{hyperref}
+
+% ==================== 自定义每日大章横幅宏 ====================
+\newcommand{\daychapter}[4]{%
+    \clearpage
+    \refstepcounter{section}
+    \addcontentsline{toc}{section}{\protect\numberline{\thesection} #1：#2}
+    \markright{#1：#2}
+    \noindent
+    \begin{tcolorbox}[
+        enhanced, colback=LightBlue!85, colframe=PrimaryBlue,
+        boxrule=1pt, leftrule=5pt, arc=4pt, top=10pt, bottom=10pt, left=12pt, right=12pt
+    ]
+        {\small\bfseries\color{PrimaryBlue} #1 \quad|\quad 更新日期：#4} \\[0.35em]
+        {\LARGE\bfseries\color{PrimaryBlue!92!black} #2} \\[0.45em]
+        {\small\color{SlateGray} 教材与资料锚点：#3}
+    \end{tcolorbox}
+    \vspace{0.6em}
+}
+
+% ==================== 页眉页脚 ====================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateGray} 机器学习 35 天冲刺全栈复习宝典}
+\fancyhead[R]{\small\color{SlateGray} \rightmark}
+\fancyfoot[C]{\small\color{SlateGray} 第 \thepage\ 页 / 共 \pageref{LastPage} 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% 段落微调（中文学术阅读舒适行距与防越界容差）
+\linespread{1.22}
+\setlength{\parskip}{0.38em}
+\emergencystretch=2em
+
+\begin{document}
+
+% ==================== 封面页（严格单页水平垂直对称居中） ====================
+\thispagestyle{empty}
+\begin{titlepage}
+    \centering
+    \vspace*{0.6cm}
+    {\color{PrimaryBlue}\rule{\linewidth}{2.2pt}} \\[1.0em]
+    {\Huge \bfseries \color{PrimaryBlue} 机器学习 35 天冲刺全栈复习宝典} \\[0.75em]
+    {\Large \color{SlateGray} 从数学底座、经典监督与树模型，到大模型架构与推理强化学习} \\[1.0em]
+    {\color{PrimaryBlue}\rule{\linewidth}{1.0pt}} \\[1.4em]
+
+    \begin{tcolorbox}[
+        enhanced, width=0.92\linewidth, center,
+        colback=LightBlue!70, colframe=PrimaryBlue!65,
+        boxrule=0.85pt, arc=5pt, left=14pt, right=14pt, top=10pt, bottom=10pt
+    ]
+        \centering
+        \renewcommand{\arraystretch}{1.38}
+        \begin{tabular}{@{} >{\bfseries\color{PrimaryBlue}}p{3.1cm} p{9.9cm} @{}}
+            核心主教材 & Stanford CS229 (2026年8月修订版 \texttt{main\_notes.pdf}) 及配套线代/概率手册 \\
+            工业界双底座 & 大模型 LLM / 生成式 AI 底座 \;+\; 搜广推 / 树模型 GBDT 工业底座 \\
+            七色语义板块 & 直觉脉络（青）$\cdot$ 零跳步推导（紫）$\cdot$ 代码词典（蓝）$\cdot$ 面试边界（橙）$\cdot$ 习题精批（绿/红） \\
+            双端同步机制 & 分章节模块化 GitHub 在线讲义 \;+\; 单本持续合入 PDF 复习总宝典 \\
+            当前最新进度 & \textbf{已更新至 Day 03 主课（2026-12-22）}，持续连载更新至 Day 35
+        \end{tabular}
+    \end{tcolorbox}
+
+    \vspace{1.1em}
+    \includegraphics[width=0.84\linewidth]{build_fig/ch00_dual_track_roadmap.png}
+
+    \vfill
+    {\normalsize \color{SlateGray} 个人专属算法岗实习冲刺讲义合集（GitHub \& PDF 双端持续迭代版）} \\[0.3em]
+    {\small \color{gray} 基于 XeLaTeX 出版级排版引擎自动构建并经逐页居中对称校验}
+    \vspace*{0.4cm}
+\end{titlepage}
+
+% ==================== 动态总目录 ====================
+\clearpage
+\markright{全书总目录}
+\tableofcontents
+\clearpage
+
+% ==================== 分章按天持续合入 ====================
+\input{build_ch/ch00_overview.tex}
+\input{build_ch/ch01_day01.tex}
+\input{build_ch/ch02_day02.tex}
+\input{build_ch/ch03_day03.tex}
+
+\end{document}

@@ -1,0 +1,31 @@
+# ==================== 原版英文教材大体积 PDF（本地研读，不上传公开仓库） ====================
+main_notes.pdf
+cs229-linear_algebra_review.pdf
+cs229-probability_review.pdf
+
+# ==================== 早期草稿与重复备份目录 ====================
+/chapters/
+/assets/day01_hw.jpg
+每日复习讲义PDF/Day00_机器学习35天学习总纲与导师规范.pdf
+每日复习讲义PDF/template_daily_note.tex
+每日复习讲义PDF/assets/
+每日复习讲义PDF/src/Day00_学习总纲与导师规范.tex
+每日复习讲义PDF/src/images/
+
+# ==================== XeLaTeX 临时编译产物 ====================
+build_*
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+
+# ==================== Python 与系统缓存 ====================
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

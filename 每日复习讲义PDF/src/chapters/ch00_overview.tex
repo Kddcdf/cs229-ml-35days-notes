@@ -1,0 +1,92 @@
+\daychapter{Day 00}{35 天冲刺总纲、双底座路线与个性化教学规范}{Stanford CS229 (2026版) 全书体检与工业界五大盲区增补}{2026-12-07}
+
+\subsection{学员背景画像与全书统一数学主线}
+
+\begin{intuitionbox}[为什么采用「2026 版 CS229 骨架 + 工业界双底座血肉」路线]
+本讲义面向具备高等数学、线性代数、概率统计及基础 Python/\texttt{NumPy} 能力、尚未接触 \texttt{PyTorch} 的零基础机器学习学习者，规划以 \textbf{35 天（5 周）}为周期，同步打牢\textbf{「大模型 LLM 与生成式 AI 底座」}和\textbf{「搜广推与树模型 GBDT 传统工业界底座」}，以满足各类算法岗日常与暑期实习的笔面试要求。
+
+贯穿全书 21 章与五大增补模块的底层统一数学框架，本质上都是在不同的概率分布假设与函数空间下，求解\textbf{正则化经验风险最小化（或极大似然、变分证据下界最大化）}问题：
+\[
+    \theta^* = \arg\min_{\theta} \left( \frac{1}{n} \sum_{i=1}^{n} \mathcal{L}\big(h_{\theta}(x^{(i)}), y^{(i)}\big) + \lambda R(\theta) \right).
+\]
+沿着这条主线，第 1 至第 2 周全部使用纯 \texttt{NumPy} 完成向量化手撕算法与树模型体系；第 3 周（Day 15）专设 \texttt{PyTorch} 零基础破冰课，随后系统掌握现代深度学习积木、变分推断（ELBO/VAE）、扩散模型（Diffusion）、大语言模型架构（Transformer/KV Cache/GQA/MoE/RoPE/LoRA/RAG）以及强化学习与推理对齐（MDP/PPO/GRPO/DPO）。
+\end{intuitionbox}
+
+\subsection{五大必补工业界盲区、战略剪枝与个性化教学规范}
+
+\begin{interviewbox}[原书增删改调序红线与个性化精讲约定]
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+    \item \textbf{五大工业界必补盲区}：Day 04 补齐混淆矩阵、PR/ROC 曲线、AUC 概率意义及 $O(N\log N)$ 手撕与 GAUC；Day 12--14 重磅补齐决策树 CART、随机森林、GBDT、XGBoost 二阶泰勒展开与 LightGBM/CatBoost；Day 15--17 补齐 \texttt{PyTorch} 零基础过渡与 \texttt{Momentum $\rightarrow$ Adam $\rightarrow$ AdamW} 优化器演进；Day 26 与 Day 28 补齐旋转位置编码 RoPE 及搜广推核心架构（DeepFM/DIN/MMoE）；Day 32 补齐开放域人类偏好对齐（RLHF 与 DPO）。
+    \item \textbf{战略剪枝与调序}：第 6.8 节 SMO 裁剪代数略读；第 13 章 ICA 仅作概念速览；第 20 章 LQR/DDP/LQG 最优控制战略跳过；第 5 周调整为 \texttt{Ch 19 (MDP) $\rightarrow$ Ch 21 (REINFORCE/PPO) $\rightarrow$ Ch 18 (CoT/RLVR/GRPO) $\rightarrow$ DPO}，消除先修概念倒置。
+    \item \textbf{本合集讲义编写准则}：全书自包含展开、讲透前因后果、推导零跳步、文风沉稳克制；所有手撕代码力求极简，配零门槛保姆级逐行逐函数解释；每日开场回顾前一日薄弱点；每章完整归档随堂习题、个人手写答卷原图、错因精准诊断与标准详解，持续更新于本单本 PDF。
+\end{enumerate}
+\end{interviewbox}
+
+\subsection{35 天逐日课程全景速查表}
+
+\renewcommand{\arraystretch}{1.24}
+\begin{longtable}{>{\bfseries}p{1.45cm} >{\raggedright\arraybackslash}p{4.55cm} >{\raggedright\arraybackslash}p{3.45cm} >{\raggedright\arraybackslash}p{5.55cm}}
+\toprule
+\textbf{天数} & \textbf{当日核心主题} & \textbf{教材 / 增补范围} & \textbf{核心推导与手撕代码交付} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{天数} & \textbf{当日核心主题} & \textbf{教材 / 增补范围} & \textbf{核心推导与手撕代码交付} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\small\color{gray} （续下页）} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\multicolumn{4}{l}{\color{PrimaryBlue}\bfseries 第一周：数学武器激活与经典监督学习基石（优化与概率双视角统一）} \\
+\midrule
+Day 01 & 机器学习心智模型与矩阵微积分 & 线代手册 §3--4; p.6--9 & 矩阵求导形状法则与 \texttt{NumPy} 梯度校验 \\
+Day 02 & 线性回归：SGD、正规方程与 MLE & Ch 1 §1.1--1.4 & 几何投影与高斯 MLE；伪逆防不可逆手撕 \\
+Day 03 & 逻辑回归、感知机与二阶牛顿法 & Ch 2 §2.1--2.2, §2.4 & 伯努利交叉熵与海森矩阵；牛顿法手撕 \\
+Day 04 & Softmax、GLM 与工业评估指标 & Ch 2.3, Ch 3 + \textbf{指标增补} & 指数族统一；防溢出 Softmax 与手撕 AUC \\
+Day 05 & 多元高斯几何与高斯判别分析 GDA & 概率手册 §5; Ch 4 §4.1 & 生成与判别本质辨析；\texttt{NumPy} 手撕 GDA \\
+Day 06 & 朴素贝叶斯与拉普拉斯平滑 & Ch 4 §4.2 & 条件独立与先验平滑；Log 域文本分类器 \\
+Day 07 & 第一周全局串联复盘与一面模拟测 & Ch 1--4 综合拉通 & 概率假设与损失映射全景图；手撕盲测 \\
+\midrule
+\multicolumn{4}{l}{\color{PrimaryBlue}\bfseries 第二周：非线性核空间、现代泛化理论与树模型/集成学习全栈} \\
+\midrule
+Day 08 & 特征升维灾难与核技巧 Kernel Trick & Ch 5 §5.1--5.4 & 无限维内积与 Mercer 定理；核回归手撕 \\
+Day 09 & 支持向量机 SVM：对偶、KKT 与软间隔 & Ch 6 §6.1--6.8 & 最大几何间隔与拉格朗日对偶；软间隔手撕 \\
+Day 10 & 偏差-方差分解、VC 维与双下降现象 & Ch 8 §8.1--8.3 & 三项误差分解与过参数化 Double Descent \\
+Day 11 & 显式/隐式正则化、交叉验证与 MAP & Ch 9 §9.1--9.4 & 高斯先验即 $L_2$、$L_1$ 稀疏性与平坦极小值 \\
+Day 12 & \textbf{[增补]} 决策树 CART 与随机森林 & \textbf{导师树模型专讲 (一)} & 熵/基尼分裂、剪枝与 Bagging；手写 CART \\
+Day 13 & \textbf{[增补]} GBDT 与 XGBoost 二阶推导 & \textbf{导师树模型专讲 (二)} & 负梯度拟合与 XGBoost 分裂增益完整手推 \\
+Day 14 & \textbf{[增补]} LightGBM / CatBoost 实战 & \textbf{导师树模型专讲 (三)} & 直方图/GOSS/EFB/防目标泄漏；表格实战 \\
+\midrule
+\multicolumn{4}{l}{\color{PrimaryBlue}\bfseries 第三周：\texttt{PyTorch} 零基础破冰、现代深度学习积木与概率隐变量无监督学习} \\
+\midrule
+Day 15 & 自动表征 MLP、SwiGLU 与 PyTorch 破冰 & Ch 7.1--7.2 + \textbf{PyTorch课} & \texttt{Tensor/autograd/Module} 从零上手闭环 \\
+Day 16 & ResNet 残差、LN / RMSNorm 与卷积 & Ch 7 §7.3 & 尺度不变性证明；纯张量手撕 \texttt{RMSNorm} \\
+Day 17 & 模块化反向传播与现代优化器演进 & Ch 7.4--7.5 + \textbf{AdamW增补} & 行列主序转换；\texttt{Momentum $\rightarrow$ AdamW} 手撕 \\
+Day 18 & $k$-Means、\texttt{K-Means++} 与混合高斯 & Ch 10 \& Ch 11 §11.1 & 硬/软聚类坐标下降；\texttt{NumPy} 手撕 \texttt{K-Means++} \\
+Day 19 & Jensen 不等式、EM、ELBO 与 VAE & Ch 11 §11.2--11.5 & 变分下界单调收敛与重参数化；手撕 \texttt{VAE} \\
+Day 20 & 主成分分析 PCA 双视角与 ICA 速览 & Ch 12 \& Ch 13 (速览) & 最大方差与 SVD 特征分解；手撕 \texttt{PCA} \\
+\midrule
+\multicolumn{4}{l}{\color{PrimaryBlue}\bfseries 第四周：扩散模型、基础模型微调（LoRA）、RAG 与大语言模型核心架构} \\
+\midrule
+Day 21 & 扩散模型（上）：加噪链与 ELBO 化简 & Ch 14 §14.1--14.3 & 闭合加噪与噪声预测 MSE 推导；DDPM 手撕 \\
+Day 22 & 扩散模型（下）SDE 与 LoRA 微调 & Ch 14.4 \& Ch 15 & 分数函数直觉；闭卷手撕 \texttt{LoRALinear} \\
+Day 23 & 对比学习 SimCLR、向量检索与 RAG & Ch 16 §16.1--16.4 & InfoNCE、HNSW 索引与手撕 \texttt{NDCG@k} \\
+Day 24 & BPE 分词、自回归建模与解码采样 & Ch 17 §17.1--17.2 & 子词合并与温度/Top-$k$/Top-$p$ 采样手撕 \\
+Day 25 & Transformer 核心：自注意力与多头 & Ch 17 §17.3 (前半) & 除 $\sqrt{d_h}$ 方差分析；闭卷手撕 \texttt{Causal MHA} \\
+Day 26 & KV Cache、FlashAttention 与 RoPE & Ch 17.3 (后半) + \textbf{RoPE补} & 显存手算账本与 IO 分块；手撕 KV Cache+RoPE \\
+Day 27 & GQA/MQA、MoE 混合专家与 SFT & Ch 17 §17.4--17.8 & DeepSeek-V3 路由与 Loss Mask；手撕 \texttt{GQA} \\
+Day 28 & \textbf{[增补]} 搜广推桥梁：DeepFM/DIN/MMoE & 第四周复盘 + \textbf{搜广推专讲} & 稀疏交叉与序列 Target Attention 手撕 \\
+\midrule
+\multicolumn{4}{l}{\color{PrimaryBlue}\bfseries 第五周：强化学习基础、大模型推理对齐（PPO / DPO / GRPO）与实习冲刺闭环} \\
+\midrule
+Day 29 & 强化学习基石：MDP 与贝尔曼动态规划 & Ch 19 §19.1--19.5 (调序) & $\gamma$-压缩映射；值迭代与策略迭代手撕 \\
+Day 30 & 策略梯度 REINFORCE、基线与 PPO & Ch 21 §21.1--21.2 (调序) & 对数导数降方差与重要性截断；手撕 \texttt{PPO} \\
+Day 31 & 思维链 CoT、RLVR 推理强化与 GRPO & Ch 18 §18.1--18.2 (调序) & DeepSeek-R1 免 Critic 组优势；手撕 \texttt{GRPO} \\
+Day 32 & \textbf{[增补]} 人类偏好对齐：RLHF 与 DPO & \textbf{导师对齐专讲} & 隐式奖励推导与四大对齐横评；手撕 \texttt{DPO} \\
+Day 33 & 简历核心资产（一）：双底座实战项目 & 检索 + 树重排 + LoRA/DPO & 端到端代码架构搭建与训练评测管线跑通 \\
+Day 34 & 简历核心资产（二）：消融实验与包装 & 指标涨点归因与 STAR 法则 & 离线指标对比实验与高含金量一页简历打磨 \\
+Day 35 & 终极通关检阅：知识封顶与全真模拟面 & 全栈理论 + 手撕 + 场景题 & Top 15 必考手撕盲测与开放业务系统设计面 \\
+\end{longtable}

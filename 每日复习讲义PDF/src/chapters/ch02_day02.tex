@@ -1,0 +1,470 @@
+\daychapter{Day 02}{线性回归的三重境界：梯度下降、正规方程与极大似然}{\texttt{main\_notes.pdf} Ch 1 §1.1--1.4 (p.9--20)}{2026-12-09}
+
+\subsection{开场复盘与本日核心主线：从数学武器迈入第一个监督模型}
+
+\begin{intuitionbox}[Day 01 三个薄弱点快速巩固]
+在展开线性回归之前，先固化前一天暴露的三个高频防错习惯：(1) 矩阵迹展开与求导时养成“\textbf{逐项核对 Shape}”习惯，$X^\top X$ 必为 $d\times d$（而非 $n\times n$），且机器学习中统一把开口向上的碗称为\textbf{凸函数（Convex）}；(2) \texttt{NumPy} 广播遵循“\textbf{右对齐、左补 1、长度 1 自动拉伸}”，标签须用 \texttt{reshape(-1, 1)} 锁死为二维列向量，聚合求导顺手写 \texttt{keepdims=True}；(3) \texttt{float64} 中心差分误差由截断误差 $O(\epsilon^2)$ 与舍入抵消误差 $O(\epsilon_{\text{mach}}/\epsilon)$ 构成 U 型曲线，梯度校验步长取 $\epsilon \approx 10^{-5}\sim 10^{-6}$。
+\end{intuitionbox}
+
+线性回归绝不仅是中学里的“拿尺子画直线”，它是照见整个机器学习三大方法论支柱（优化、几何代数、概率统计）的第一面棱镜。本日课程沿一条无缝递进的因果主线全面展开：
+
+\begin{center}
+\textbf{迭代寻路（LMS / BGD / SGD / Mini-batch + 步长边界与标准化）} $\longrightarrow$ \textbf{一步解析与几何投影（正规方程 + 奇异三大破解术）} \\
+$\longrightarrow$ \textbf{概率起源（高斯噪声 MLE $\iff$ MSE，厚尾噪声 $\iff$ MAE）} $\longrightarrow$ \textbf{破壁非线性（LWR 与参数/非参数分水岭）}.
+\end{center}
+
+\subsection[第一重境界：梯度下降与特征标准化（§1.1）]{第一重境界：迭代寻路——梯度下降演进、步长边界与特征标准化（§1.1）}
+
+\subsubsection{问题建模与损失函数的两种写法辨析}
+给定包含 $n$ 条历史记录的回归训练集 $\{(x^{(i)}, y^{(i)})\}_{i=1}^{n}$，其中 $x^{(i)} \in \mathbb{R}^d$ 为输入特征向量，$y^{(i)} \in \mathbb{R}$ 为连续标签。在线性模型中，我们人为引入恒等于 $1$ 的虚拟特征 $x_0 = 1$ 来吸收截距项 $\theta_0$，将增广特征向量 $x \in \mathbb{R}^{d+1}$ 与参数向量 $\theta \in \mathbb{R}^{d+1}$ 的线性假设函数写为内积形式：
+\[
+    h_\theta(x) = \theta_0 + \theta_1 x_1 + \dots + \theta_d x_d = \sum_{j=0}^{d} \theta_j x_j = \theta^\top x.
+\]
+采用\textbf{普通最小二乘（Ordinary Least Squares, OLS）}衡量预测值与真实值的偏离程度。原书第 1 章写作不带 $\frac{1}{n}$ 的总和版本，而现代工程及原书第 7 章统一采用带 $\frac{1}{n}$ 的均值版本：
+\[
+    J_{\text{sum}}(\theta) = \frac{1}{2}\sum_{i=1}^{n}\big(h_\theta(x^{(i)}) - y^{(i)}\big)^2, \qquad
+    J_{\text{avg}}(\theta) = \frac{1}{2n}\sum_{i=1}^{n}\big(h_\theta(x^{(i)}) - y^{(i)}\big)^2.
+\]
+两者仅相差正常数因子 $\frac{1}{n}$，全局最优解 $\theta^*$ 完全一致。但工程实现\textbf{强烈推荐使用 $J_{\text{avg}}(\theta)$}：若不除以 $n$，当训练数据量从百条扩充到百万条时，总梯度会暴涨一万倍，原本稳定的学习率 $\alpha$ 会瞬间发散爆炸；除以 $n$ 后梯度成为样本平均梯度，尺度与样本总量 $n$ 彻底解耦。
+
+\subsubsection{零跳步推导：从 Widrow-Hoff（LMS）到 BGD / SGD / Mini-batch SGD}
+
+\begin{mathbox}[单样本 Widrow-Hoff（LMS）更新法则零跳步推导]
+对梯度下降更新公式 $\theta_j := \theta_j - \alpha \frac{\partial}{\partial \theta_j} J(\theta)$，先考察仅含单条样本 $(x, y)$ 时的损失 $J(\theta) = \frac{1}{2}(h_\theta(x) - y)^2$。应用链式法则对第 $j$ 个分量 $\theta_j$ 求偏导：
+\[
+\begin{aligned}
+    \frac{\partial}{\partial \theta_j} J(\theta)
+    &= \frac{\partial}{\partial \theta_j}\left[\frac{1}{2}\big(h_\theta(x) - y\big)^2\right]
+    = 2 \cdot \frac{1}{2}\big(h_\theta(x) - y\big)\cdot \frac{\partial}{\partial \theta_j}\left(\sum_{k=0}^{d}\theta_k x_k - y\right) \\
+    &= \big(h_\theta(x) - y\big)\, x_j.
+\end{aligned}
+\]
+最后一步中，求和项里仅 $k = j$ 一项对 $\theta_j$ 求导得 $x_j$，其余项与常数 $y$ 求导皆为 $0$。代入梯度下降并把负号乘入括号，即得经典的 \textbf{Widrow-Hoff（LMS）学习法则}：
+\[
+    \theta_j := \theta_j + \alpha\big(y - h_\theta(x)\big) x_j.
+\]
+物理直觉极为清晰：更新步幅正比于预测误差 $(y - h_\theta(x))$；预测恰好命中时误差为零、参数静止；预测偏低且特征为正时，顺势增大权重 $\theta_j$。
+\end{mathbox}
+
+利用求导的线性可加性推广至 $n$ 条样本，衍生出三种依次解决前代工程痛点的批策略：
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.35}
+\small
+\begin{tabular}{@{} >{\bfseries\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{1.8cm} p{6.6cm} @{}}
+\toprule
+算法形态 & 单步参数更新公式 & 单步复杂度 & 演进前因后果（优势与核心痛点） \\
+\midrule
+批量梯度下降 (BGD) & $\theta \leftarrow \theta - \frac{\alpha}{n}\sum_{i=1}^n (h_\theta(x^{(i)})-y^{(i)})x^{(i)}$ & $O(nd)$ & 梯度精确无偏，凸曲面稳步直抵碗底；但每迈一步须扫全量 $n$ 条样本，百万级数据极度缓慢。 \\
+随机梯度下降 (SGD) & $\theta \leftarrow \theta - \alpha (h_\theta(x^{(i)})-y^{(i)})x^{(i)}$ & $O(d)$ & 每次只抽 1 条样本立刻更新，起步极快；但单样本噪声方差极大，在碗底附近持续剧烈震荡（需衰减 $\alpha_t \to 0$），且无法发挥矩阵并行硬件优势。 \\
+小批量 SGD (Mini-batch) & $\theta \leftarrow \theta - \frac{\alpha}{B}\sum_{i\in \mathcal{B}_t} (h_\theta(x^{(i)})-y^{(i)})x^{(i)}$ & $O(Bd)$ & \textbf{现代工业与大模型标准引擎}：每批平均将梯度方差压低为 $1/B$，轨迹平滑得多，同时完美喂饱 CPU/GPU 并行矩阵乘法通道。 \\
+\bottomrule
+\end{tabular}
+\caption{梯度下降三大批策略的演进因果对照}
+\end{table}
+
+\subsubsection{串联 Day 01 谱分解：学习率稳定性红线与特征标准化}
+
+\begin{mathbox}[零跳步证明：为什么学习率超过 $2/\lambda_{\max}(H)$ 必然发散]
+记均值损失的海森矩阵为 $H = \frac{1}{n}X^\top X \succ 0$，其特征值为 $\lambda_1 \ge \dots \ge \lambda_{d+1} > 0$，正交谱分解为 $H = U\Lambda U^\top$。最优解 $\theta^*$ 满足 $H\theta^* = \frac{1}{n}X^\top \vec{y}$，于是第 $t$ 步梯度可改写为 $\nabla J_{\text{avg}}(\theta^{(t)}) = H\theta^{(t)} - H\theta^* = H(\theta^{(t)} - \theta^*)$。定义参数误差 $r^{(t)} = \theta^{(t)} - \theta^*$，将 BGD 更新式 $\theta^{(t+1)} = \theta^{(t)} - \alpha \nabla J_{\text{avg}}(\theta^{(t)})$ 两边同减 $\theta^*$ 并左乘正交矩阵 $U^\top$（记旋转后主轴误差 $\hat{r}^{(t)} = U^\top r^{(t)}$）：
+\[
+    r^{(t+1)} = (I - \alpha H) r^{(t)} \implies \hat{r}^{(t+1)} = U^\top (I - \alpha U\Lambda U^\top) r^{(t)} = (I - \alpha \Lambda)\hat{r}^{(t)}.
+\]
+由于 $(I - \alpha\Lambda)$ 为对角阵，各主轴彻底解耦为一维等比数列 $\hat{r}_k^{(t)} = (1 - \alpha\lambda_k)^t \hat{r}_k^{(0)}$。收敛当且仅当所有主轴公比满足 $|1 - \alpha\lambda_k| < 1$，展开 $-1 < 1 - \alpha\lambda_k < 1$，解得\textbf{稳定性红线}：
+\[
+    0 < \alpha < \frac{2}{\lambda_{\max}(H)}.
+\]
+一旦 $\alpha > 2/\lambda_{\max}(H)$，最陡主轴上的公比小于 $-1$，误差每步反向放大导致 Loss 瞬间爆炸为 \texttt{NaN}。当特征量纲悬殊导致条件数 $\kappa = \lambda_{\max}/\lambda_{\min} \gg 1$ 时，$\alpha$ 被迫迁就极陡的 $\lambda_{\max}$ 压得极小，而在平缓轴上 $\alpha\lambda_{\min} < 2/\kappa \approx 0$，公比逼近 $1$，收敛慢如蜗牛。
+\end{mathbox}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.88, transform shape]
+    % 左图：未标准化（狭长椭圆 Zig-zag）
+    \begin{scope}[xshift=0cm]
+        \node[font=\small\bfseries\color{ErrorRed}] at (0, 2.52) {未标准化（$\kappa \gg 1$）：狭长峡谷锯齿震荡};
+        \draw[->, gray!60] (-3.1,0) -- (3.1,0) node[right, font=\scriptsize] {$\theta_1$（面积）};
+        \draw[->, gray!60] (0,-1.55) -- (0,1.65) node[above, font=\scriptsize] {$\theta_2$（卧室）};
+        \draw[PrimaryBlue!35, thick] (0,0) ellipse (2.6cm and 0.65cm);
+        \draw[PrimaryBlue!65, thick] (0,0) ellipse (1.8cm and 0.45cm);
+        \draw[PrimaryBlue, thick] (0,0) ellipse (0.95cm and 0.24cm);
+        \fill[SuccessGreen] (0,0) circle (2.2pt);
+        % 锯齿轨迹
+        \draw[ErrorRed, thick, -{Stealth[length=4pt]}] (-2.35, 0.36) -- (-1.90, -0.44) -- (-1.45, 0.33) -- (-1.05, -0.29) -- (-0.68, 0.21) -- (-0.38, -0.15) -- (-0.15, 0.08);
+        \fill[ErrorRed] (-2.35, 0.36) circle (2pt) node[above left, font=\scriptsize] {起点};
+        \node[font=\scriptsize\color{SlateGray}, align=center] at (0, -1.95) {步长受限于陡峭轴 $\alpha < 2/\lambda_{\max}$，平缓轴进展极慢};
+    \end{scope}
+
+    % 右图：Z-score 标准化后（近正圆直指碗底）
+    \begin{scope}[xshift=8.2cm]
+        \node[font=\small\bfseries\color{SuccessGreen}] at (0, 2.52) {Z-score 标准化后（$\kappa \approx 1$）：近似正圆笔直下山};
+        \draw[->, gray!60] (-2.3,0) -- (2.4,0) node[right, font=\scriptsize] {$\tilde{\theta}_1$};
+        \draw[->, gray!60] (0,-1.55) -- (0,1.65) node[above, font=\scriptsize] {$\tilde{\theta}_2$};
+        \draw[PrimaryBlue!35, thick] (0,0) circle (1.55cm);
+        \draw[PrimaryBlue!65, thick] (0,0) circle (1.05cm);
+        \draw[PrimaryBlue, thick] (0,0) circle (0.55cm);
+        \fill[SuccessGreen] (0,0) circle (2.2pt) node[below right, font=\scriptsize\bfseries] {$\theta^*$};
+        % 笔直收敛轨迹
+        \draw[SuccessGreen, very thick, -{Stealth[length=5pt]}] (-1.35, 0.85) -- (-0.82, 0.52) -- (-0.42, 0.26) -- (-0.16, 0.10) -- (-0.03, 0.02);
+        \fill[SuccessGreen] (-1.35, 0.85) circle (2pt) node[above left, font=\scriptsize] {起点};
+        \node[font=\scriptsize\color{SlateGray}, align=center] at (0, -1.95) {各轴曲率拉齐，较大步长即可快速直达碗底};
+    \end{scope}
+\end{tikzpicture}
+\caption{Z-score 特征标准化改善海森条件数与梯度下降轨迹几何对比}
+\end{figure}
+
+工程破局方案是对每一列原始特征执行 \textbf{Z-score 标准化}：$x_j^{\text{scaled}} = \frac{x_j - \mu_j}{\sigma_j}$。务必牢记工业级红线：\textbf{永远只用训练集计算 $\mu_{\text{train}}$ 与 $\sigma_{\text{train}}$，测试集与线上推理数据必须原样复用训练集的统计量}；绝不可用测试集自己重新计算，更不可将训练与测试合并统计，否则构成严重的\textbf{数据泄漏（Data Leakage）}或特征空间错位。
+
+\subsection[第二重境界：正规方程与奇异破解（§1.2）]{第二重境界：一步解析与高维几何投影——正规方程与奇异破解（§1.2）}
+
+\subsubsection{零跳步代数推导与列空间正交投影本质}
+既然线性回归损失是二次凸碗，令梯度直接为零即可免去迭代一步到位。将 $n$ 个带截距样本按行打包为设计矩阵 $X \in \mathbb{R}^{n\times(d+1)}$，标签列向量 $\vec{y} \in \mathbb{R}^n$，则：
+\[
+\begin{aligned}
+    J(\theta) &= \frac{1}{2}(X\theta - \vec{y})^\top(X\theta - \vec{y}) = \frac{1}{2}\theta^\top(X^\top X)\theta - \vec{y}^\top X\theta + \frac{1}{2}\vec{y}^\top\vec{y}, \\
+    \nabla_\theta J(\theta) &= X^\top X\theta - X^\top\vec{y} = \mathbf{0} \implies X^\top X\theta = X^\top\vec{y}.
+\end{aligned}
+\]
+当 $X^\top X$ 可逆时，得到\textbf{正规方程（Normal Equations）}解析闭式解：
+\[
+    \theta^* = (X^\top X)^{-1} X^\top \vec{y}.
+\]
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.95]
+    % 列空间平面 R(X)
+    \fill[LightBlue!85] (-3.2,-1.1) -- (2.6,-1.1) -- (4.2,0.75) -- (-1.6,0.75) -- cycle;
+    \draw[PrimaryBlue!75, thick] (-3.2,-1.1) -- (2.6,-1.1) -- (4.2,0.75) -- (-1.6,0.75) -- cycle;
+    \node[font=\footnotesize\bfseries\color{PrimaryBlue}] at (-1.85, -0.78) {列空间 $\mathcal{R}(X) = \operatorname{span}\{X_{:,0},\dots,X_{:,d}\}$};
+
+    % 原点与列基向量
+    \coordinate (O) at (-0.6, -0.25);
+    \fill[SlateGray] (O) circle (2pt) node[below left, font=\scriptsize] {$\mathbf{0}$};
+    \draw[-{Stealth[length=5pt]}, PrimaryBlue!70, thick] (O) -- (1.45, -0.68) node[below right, font=\scriptsize] {$X_{:,1}$};
+    \draw[-{Stealth[length=5pt]}, PrimaryBlue!70, thick] (O) -- (0.55, 0.42) node[above left, font=\scriptsize] {$X_{:,0}$};
+
+    % 悬空真实标签 y 与正交投影点 y_hat
+    \coordinate (Yhat) at (1.85, 0.05);
+    \coordinate (Y) at (1.85, 2.55);
+    \draw[-{Stealth[length=6pt]}, AccentAmber, very thick] (O) -- (Y) node[above left, font=\small\bfseries] {观测标签 $\vec{y} \in \mathbb{R}^n$};
+    \draw[-{Stealth[length=6pt]}, SuccessGreen, very thick] (O) -- (Yhat) node[below right, font=\small\bfseries] {最优投影 $\hat{y}^* = X\theta^* = H\vec{y}$};
+    \draw[-{Stealth[length=6pt]}, ErrorRed, very thick] (Yhat) -- (Y) node[midway, right=4pt, font=\footnotesize\bfseries, align=left] {最优残差 $e = \vec{y} - X\theta^*$\\ $e \perp \mathcal{R}(X) \iff X^\top e = \mathbf{0}$};
+
+    % 直角符号
+    \draw[ErrorRed, thick] ($(Yhat)+(-0.24, -0.03)$) -- ($(Yhat)+(-0.24, 0.23)$) -- ($(Yhat)+(0, 0.26)$);
+
+    % 任意非最优猜测点对比
+    \coordinate (Ybad) at (-1.45, 0.22);
+    \fill[SlateGray] (Ybad) circle (1.8pt) node[left, font=\scriptsize] {任意 $X\theta$};
+    \draw[SlateGray, dashed, thick] (Ybad) -- (Y) node[midway, above left, font=\scriptsize] {斜边更长 $\|X\theta - \vec{y}\|_2 > \|e\|_2$};
+\end{tikzpicture}
+\caption{正规方程的样本空间几何本质：列空间正交投影与垂线段最短定理}
+\end{figure}
+
+英文 Normal 意为“法线、正交”。在 $n$ 维样本空间 $\mathbb{R}^n$ 中，无论 $\theta$ 如何变化，预测向量 $\hat{y} = X\theta = \sum_{j=0}^d \theta_j X_{:,j}$ 始终被囚禁在特征列向量张成的平面——\textbf{列空间} $\mathcal{R}(X)$ 内。最小化欧氏距离 $\|X\theta - \vec{y}\|_2$ 几何上等价于从悬空的真实向量 $\vec{y}$ 向平面 $\mathcal{R}(X)$ 作垂线，垂足 $\hat{y}^* = X\theta^*$ 即为最优预测，而残差向量 $e = \vec{y} - X\theta^*$ 必与平面内每一列正交：$X^\top e = \mathbf{0}$。
+
+进一步得到\textbf{帽子矩阵（Hat Matrix / 投影矩阵）} $H = X(X^\top X)^{-1}X^\top$，满足 $\hat{y}^* = H\vec{y}$。其具备对称性（$H^\top = H$）与\textbf{幂等性}（$H^2 = H$，即投影到平面后再投影一次仍留在原地）。
+
+\subsubsection{填平原书脚注 3：\texorpdfstring{$X^\top X$}{X\textasciicircum T X} 奇异根因、三大工业解法与尺度不变性陷阱}
+
+\begin{interviewbox}[面试高频考题 1：$X^\top X$ 不可逆怎么办，正规方程与 SGD 如何选型]
+因为 $\operatorname{rank}(X^\top X) = \operatorname{rank}(X)$，只要 $X$ 列不满秩，$X^\top X$ 就会出现零特征值而奇异不可逆。两大常见诱因为：(1) \textbf{多重共线性}（如同时放入英尺与平方米，或 One-Hot 全类别叠加全 1 截距列）；(2) \textbf{高维小样本}（$n < d + 1$）。工业界三大标准破解方案：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{特征去冗余}：用 VIF 或相关性分析剔除共线列、One-Hot 丢弃基准类或用 PCA 降维。
+    \item \textbf{岭回归 $L_2$ 正则（工程最常用）}：$\theta_{\text{ridge}}^* = (X^\top X + \lambda I_{\text{reg}})^{-1}X^\top\vec{y}$，将所有特征值抬升 $\lambda > 0$ 确保严格正定。\textbf{两个工程细节}：一是通常不惩罚截距 $\theta_0$，须把单位阵左上角 $I_{\text{reg}}[0,0]$ 置 $0$；二是用 \texttt{np.linalg.solve(A, b)} 解方程组代替显式求逆 \texttt{inv(A) @ b}，精度更高且更快。
+    \item \textbf{SVD Moore-Penrose 伪逆 $X^+$}：对 $X = U\Sigma V^\top$ 仅对非零奇异值取倒数得 $\theta_{\text{pinv}}^* = X^+\vec{y}$。当最优解有无穷多个时，它自动挑出\textbf{$\ell_2$ 范数 $\|\theta\|_2$ 最小的那唯一一组解}（\texttt{np.linalg.pinv} 底层实现）。
+\end{enumerate}
+
+\textbf{复杂度选型红线}：正规方程计算 $X^\top X$ 与求逆总计 \textbf{$O(nd^2 + d^3)$}，且须存 $O(d^2)$ 稠密矩阵；Mini-batch SGD 为 \textbf{$O(Knd)$}，内存仅 $O(d)$ 且支持流式在线更新。当特征维数 $d \le 5000$ 时可用正规方程；一旦 $d > 10^4$ 或数据无法一次入内存，一律采用 Mini-batch SGD。
+\end{interviewbox}
+
+\begin{interviewbox}[面试高频考题 2：特征单位缩放（米 $\to$ 毫米）下的尺度不变性陷阱]
+若把某特征列 $x_1$ 整体放大 $c = 1000$ 倍（$x_1' = 1000 x_1$）：
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{普通最小二乘（OLS）严格具备尺度不变性}：因 $\theta_1 x_1 = (\theta_1/1000)(1000 x_1)$，理论最优参数精确缩放为 $\theta_1'^* = \theta_1^*/1000$，\textbf{最终预测值 $\hat{y}$ 百分百保持不变}。但矩阵 $X^\top X$ 对应对角元放大 $1000^2 = 10^6$ 倍，导致条件数 $\kappa$ 暴涨至最高 $10^6$ 倍，严重拖垮梯度下降收敛速度。
+    \item \textbf{岭回归（Ridge / $L_2$）不具备尺度不变性}：当 $\theta_1'$ 缩小 $1000$ 倍以维持相同输出时，其正则惩罚项 $\frac{\lambda}{2}\theta_1'^2 = 10^{-6}\cdot\frac{\lambda}{2}\theta_1^2$ 骤降百万倍，相当于让 $x_1$ \textbf{几乎完全逃脱了 $L_2$ 惩罚}。因此缩放后 $\theta_1'^*$ 不再等于原岭回归解除以 $1000$，模型\textbf{预测值 $\hat{y}$ 会发生实质改变}，且固定 $\lambda$ 下 $\kappa_{\text{ridge}} = (\lambda_{\max}+\lambda)/(\lambda_{\min}+\lambda)$ 仍因 $\lambda_{\max}$ 暴涨 $10^6$ 倍而剧增。结论：\textbf{使用带正则的线性模型（Ridge / Lasso）前必须先做特征标准化}。
+\end{itemize}
+\end{interviewbox}
+
+\subsection{第三重境界：概率起源——高斯噪声下的极大似然估计（§1.3）}
+
+前两重境界均围绕误差平方和展开。从概率视角看，平方误差并非人为拍脑袋的结果，而是特定噪声分布假设下\textbf{极大似然估计（Maximum Likelihood Estimation, MLE）}的必然推论。
+
+设观测数据由确定性线性规律与独立同分布（i.i.d.）的随机噪声叠加生成：$y^{(i)} = \theta^\top x^{(i)} + \epsilon^{(i)}$。由中心极限定理，大量微小独立未观测因素之和趋近零均值高斯分布 $\epsilon^{(i)} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma^2)$。由此写出单样本条件概率密度：
+\[
+    p(y^{(i)} \mid x^{(i)}; \theta) = \frac{1}{\sqrt{2\pi}\,\sigma}\exp\left(-\frac{(y^{(i)} - \theta^\top x^{(i)})^2}{2\sigma^2}\right).
+\]
+此处\textbf{分号记法} $x^{(i)};\theta$ 体现频率学派立场：$\theta$ 是固定但未知的待估参数，而非随机变量（待第 9 章贝叶斯学派将 $\theta$ 视为随机变量时才改写为逗号）。
+
+\begin{mathbox}[零跳步证明：高斯噪声假设下的 MLE 严格等价于最小二乘 MSE]
+依据独立性构造 $n$ 条样本的联合条件密度即\textbf{似然函数} $L(\theta)$：
+\[
+    L(\theta) = \prod_{i=1}^{n} p(y^{(i)} \mid x^{(i)}; \theta) = \prod_{i=1}^{n} \frac{1}{\sqrt{2\pi}\,\sigma}\exp\left(-\frac{(y^{(i)} - \theta^\top x^{(i)})^2}{2\sigma^2}\right).
+\]
+为避免连乘导致 \texttt{float64} 浮点数下溢（跌破 $10^{-308}$ 变为 $0$）并将连乘化为连加，对 $L(\theta)$ 取严格单调递增的自然对数得\textbf{对数似然} $\ell(\theta) = \ln L(\theta)$（极大值点完全不变）：
+\[
+\begin{aligned}
+    \ell(\theta)
+    &= \sum_{i=1}^{n} \ln\left[\frac{1}{\sqrt{2\pi}\,\sigma}\exp\left(-\frac{(y^{(i)} - \theta^\top x^{(i)})^2}{2\sigma^2}\right)\right] \\
+    &= \sum_{i=1}^{n} \left[\ln\frac{1}{\sqrt{2\pi}\,\sigma} - \frac{(y^{(i)} - \theta^\top x^{(i)})^2}{2\sigma^2}\right]
+    = n\ln\frac{1}{\sqrt{2\pi}\,\sigma} - \frac{1}{\sigma^2}\cdot\frac{1}{2}\sum_{i=1}^{n}\big(y^{(i)} - \theta^\top x^{(i)}\big)^2.
+\end{aligned}
+\]
+首项为与 $\theta$ 无关的常数，次项系数 $-\frac{1}{\sigma^2} < 0$ 与 $\theta$ 无关，因此最大化 $\ell(\theta)$ 严格等价于最小化误差平方和：
+\[
+    \arg\max_{\theta}\,\ell(\theta) = \arg\min_{\theta}\,\frac{1}{2}\sum_{i=1}^{n}\big(y^{(i)} - \theta^\top x^{(i)}\big)^2 = \arg\min_{\theta}\, J(\theta).
+\]
+且最优参数 $\theta^*$ 竟然完全不依赖于噪声方差 $\sigma^2$ 的大小。
+\end{mathbox}
+
+\textbf{噪声假设与损失函数的对偶规律}：高斯分布尾部按 $e^{-u^2}$ 极速衰减，隐含“极少出现离群异常值”的假设，故 MSE 会对异常点施加平方级重罚，容易被个别坏样本带偏；若业务数据存在厚尾极端值，改用\textbf{拉普拉斯噪声} $\epsilon^{(i)} \sim \text{Laplace}(0, b)$ 做 MLE，即可导出抗异常值鲁棒的\textbf{平均绝对误差（MAE / $L_1$ 损失）}（完整推导见本日第 2 题精批）。
+
+\subsection{打破直线天花板：局部加权线性回归与参数/非参数分水岭（§1.4）}
+
+面对本质弯曲的非线性数据（如正弦波），全局直线必然陷入\textbf{欠拟合（高偏差）}，而盲目堆高次多项式特征又容易引发剧烈震荡的\textbf{过拟合（高方差）}。借鉴微积分“局部以直代曲”思想，\textbf{局部加权线性回归（Locally Weighted Linear Regression, LWR）}针对每一个具体查询点 $x$，临时按距离远近为全部训练样本赋予钟形衰减权重：
+\[
+    \min_{\theta} \sum_{i=1}^{n} w^{(i)}\big(y^{(i)} - \theta^\top x^{(i)}\big)^2, \qquad
+    w^{(i)} = \exp\left(-\frac{\|x^{(i)} - x\|_2^2}{2\tau^2}\right),
+\]
+其中 $\tau > 0$ 称为\textbf{带宽（Bandwidth）}。必须澄清原书强调的易错点：\textbf{$w^{(i)}$ 仅仅是外形类似高斯函数的距离衰减权重，绝对不是高斯概率密度，也不涉及任何随机变量}。
+
+\begin{mathbox}[填平原书课后作业留白：加权正规方程零跳步矩阵推导]
+构造对角权重矩阵 $W = \operatorname{diag}(w^{(1)}, \dots, w^{(n)}) \in \mathbb{R}^{n\times n}$（显然 $W^\top = W$），将加权损失写为矩阵二次型并展开：
+\[
+\begin{aligned}
+    J_W(\theta)
+    &= \frac{1}{2}(X\theta - \vec{y})^\top W (X\theta - \vec{y}) \\
+    &= \frac{1}{2}\big(\theta^\top X^\top W X\theta - \theta^\top X^\top W\vec{y} - \vec{y}^\top W X\theta + \vec{y}^\top W\vec{y}\big) \\
+    &= \frac{1}{2}\theta^\top (X^\top W X)\theta - \vec{y}^\top W X\theta + \frac{1}{2}\vec{y}^\top W\vec{y}.
+\end{aligned}
+\]
+因 $X^\top W X$ 对称，对 $\theta$ 求梯度并令其为零，解得该查询点 $x$ 专属的局部参数与预测值：
+\[
+    \nabla_\theta J_W(\theta) = X^\top W X\theta - X^\top W\vec{y} = \mathbf{0}
+    \implies \theta^*(x) = (X^\top W X)^{-1} X^\top W\vec{y}, \quad \hat{y}(x) = x^\top\theta^*(x).
+\]
+\end{mathbox}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.92]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right, font=\footnotesize] {特征 $x$};
+    \draw[->, thick] (0,0) -- (0,3.6) node[above, font=\footnotesize] {目标 $y$ / 局部权重};
+
+    % 真实弯曲趋势与全局欠拟合直线
+    \draw[PrimaryBlue!40, thick, domain=0.4:10.8, samples=80] plot (\x, {1.8 + 1.05*sin((\x - 0.5)*36)});
+    \draw[SlateGray, dashed, thick] (0.4, 2.35) -- (10.8, 1.30) node[right, font=\scriptsize, align=left] {全局 OLS 直线\\（严重欠拟合）};
+
+    % 钟形权重包络线（中心在 x0 = 5.2）
+    \fill[AccentAmber!18, domain=2.0:8.4, samples=60] (2.0,0) -- plot (\x, {1.45*exp(-(\x-5.2)^2/(2*1.05^2))}) -- (8.4,0) -- cycle;
+    \draw[AccentAmber, thick, domain=2.0:8.4, samples=60] plot (\x, {1.45*exp(-(\x-5.2)^2/(2*1.05^2))});
+    \node[font=\scriptsize\bfseries\color{AccentAmber}] at (5.2, 0.35) {局部权函数 $w^{(i)}$（带宽 $\tau$）};
+
+    % 散点：远处淡灰，近处深蓝大点
+    \foreach \px/\py in {0.8/2.1, 1.4/2.55, 2.1/2.82, 2.8/2.80, 8.2/0.85, 9.0/1.05, 9.7/1.38, 10.4/1.85} {
+        \fill[gray!55] (\px, \py) circle (1.8pt);
+    }
+    \foreach \px/\py/\rad in {3.7/2.65/2.3, 4.3/2.42/2.8, 4.8/2.15/3.3, 5.2/1.92/3.6, 5.6/1.62/3.3, 6.2/1.35/2.8, 6.9/1.05/2.2} {
+        \fill[PrimaryBlue] (\px, \py) circle (\rad pt);
+    }
+
+    % 查询点与局部加权拟合切线
+    \draw[ErrorRed, densely dotted, thick] (5.2, 0) -- (5.2, 1.92);
+    \node[below, font=\footnotesize\bfseries\color{ErrorRed}] at (5.2, 0) {查询点 $x_0$};
+    \draw[SuccessGreen, very thick] (3.3, 3.05) -- (7.1, 0.78);
+    \node[font=\scriptsize\bfseries\color{SuccessGreen}, align=left, anchor=west] at (3.65, 3.18) {局部加权直线 $\theta^*(x_0)$（贴合当前曲率）};
+    \fill[ErrorRed] (5.2, 1.92) circle (3.2pt) node[above right, font=\scriptsize\bfseries] {$\hat{y}(x_0)$};
+\end{tikzpicture}
+\caption{局部加权线性回归（LWR）原理：钟形距离权重聚焦近邻样本，局部切线包络全局非线性曲线}
+\end{figure}
+
+带宽 $\tau$ 控制偏差-方差平衡：$\tau \to 0$ 仅拟合最近一两点导致严重\textbf{过拟合}与局部奇异；$\tau \to +\infty$ 时所有 $w^{(i)} \to 1$、$W \to I$，退化为全局 OLS（\textbf{欠拟合}）。由此引出机器学习中极为关键的分类界线：
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.32}
+\small
+\begin{tabular}{@{} >{\bfseries}p{2.4cm} p{5.8cm} p{6.8cm} @{}}
+\toprule
+对比维度 & 参数化学习（Parametric） & 非参数化学习（Non-parametric） \\
+\midrule
+代表模型 & 线性回归、逻辑回归、神经网络、大语言模型 & 局部加权线性回归（LWR）、K 近邻（KNN）、核 SVM \\
+模型存储规模 & 固定数量参数 $O(d)$，与训练样本量 $n$ 无关，练完即可丢弃训练集 & 须永久保存全量训练数据，存储规模随 $n$ 线性增长 $O(nd)$ \\
+线上单次推理 & 仅一次内积 $O(d)$，轻松支撑高并发毫秒级服务 & 每来一个查询须现场扫描全量样本并重算局部拟合（LWR 需 $O(nd^2 + d^3)$），百万级样本下彻底不可用 \\
+\bottomrule
+\end{tabular}
+\caption{参数化模型与非参数化模型核心特性对照}
+\end{table}
+
+\subsection{零门槛保姆级 \texttt{NumPy} 极简手撕代码与实测验证}
+
+\begin{codenotebox}[Day 02 零门槛保姆级函数与张量维度词典]
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+    \item \texttt{np.ones((n, 1))} 与 \texttt{np.hstack([A, B])}：造 $(n, 1)$ 全 1 截距列，并与 $(n, d)$ 特征矩阵水平左右拼接为 $(n, d+1)$。
+    \item \texttt{np.mean(X, axis=0, keepdims=True)} / \texttt{np.std}：沿竖直行方向压缩求每列均值/标准差，保住二维外形 $(1, d)$ 防广播错乱。
+    \item \texttt{np.where(cond, a, b)}：向量化条件替换，把标准差近乎为 0 的常数列替换为 $1.0$ 避免除以 0 产生 \texttt{NaN}。
+    \item \texttt{np.eye(k)} 与 \texttt{np.linalg.solve(A, b)}：造 $k\times k$ 单位阵；直接解线性方程组 $A\theta = b$（比 \texttt{inv(A) @ b} 更准更快）。
+    \item \texttt{np.linalg.pinv(X)}：基于 SVD 计算 Moore-Penrose 伪逆 $X^+$，矩阵共线或 $n < d$ 奇异时自动返回最小 $\ell_2$ 范数解。
+    \item \texttt{np.random.permutation(n)}：将 $0 \sim n-1$ 随机洗牌，供 Mini-batch SGD 每轮打乱样本顺序。
+    \item \texttt{np.diag(weights)}：将 $(n,)$ 权重铺成 $(n, n)$ 对角阵（教学直观版；工业大样本下应改写为 \texttt{(X * weights[:, None]).T @ X} 将内存从 $O(n^2)$ 降至 $O(nd)$）。
+\end{itemize}
+\end{codenotebox}
+
+\begin{lstlisting}[caption={Day 02 极简保姆级 \texttt{NumPy} 线性回归全栈实现（正规方程 / 岭回归 / Mini-batch SGD / LWR）}]
+import numpy as np
+
+
+def add_intercept(X):
+    """在特征矩阵 X 最左侧拼上一列全 1 虚拟特征 x_0 = 1: (n, d) -> (n, d+1)"""
+    ones_col = np.ones((X.shape[0], 1), dtype=np.float64)
+    return np.hstack([ones_col, X])
+
+
+def standardize(X, mean=None, std=None):
+    """Z-score 标准化；测试集必须传入训练集的 mean 和 std，严防数据泄漏"""
+    if mean is None:
+        mean = np.mean(X, axis=0, keepdims=True)         # (n, d) -> (1, d)
+    if std is None:
+        std = np.std(X, axis=0, keepdims=True)           # (n, d) -> (1, d)
+        std = np.where(std < 1e-12, 1.0, std)            # 防常数列除以 0
+    return (X - mean) / std, mean, std
+
+
+def fit_normal_equation(X_aug, y, reg_lambda=0.0):
+    """正规方程解析求解: 支持岭回归 (>0) 与 SVD 伪逆防奇异 (==0)"""
+    assert y.ndim == 2 and y.shape[1] == 1, "确保 y 为二维列向量 (n, 1)"
+    d_plus_1 = X_aug.shape[1]
+    if reg_lambda > 0.0:
+        I_reg = np.eye(d_plus_1)                         # (d+1, d+1) 单位阵
+        I_reg[0, 0] = 0.0                                # 工程规范: 不惩罚截距 theta_0
+        A = X_aug.T @ X_aug + reg_lambda * I_reg         # 对称正定 (d+1, d+1)
+        b = X_aug.T @ y                                  # (d+1, 1)
+        return np.linalg.solve(A, b)                     # 优于显式 inv(A) @ b
+    return np.linalg.pinv(X_aug) @ y                     # SVD 伪逆自动返回最小范数解
+
+
+def fit_minibatch_sgd(X_aug, y, lr=0.05, epochs=80, batch_size=16, seed=42):
+    """统一求解器: batch_size=n 退化为 BGD; batch_size=1 退化为纯 SGD"""
+    assert y.ndim == 2 and y.shape[1] == 1, "确保 y 为二维列向量 (n, 1)"
+    np.random.seed(seed)
+    n, d_plus_1 = X_aug.shape
+    theta = np.zeros((d_plus_1, 1), dtype=np.float64)    # 参数全 0 初始化 (d+1, 1)
+    loss_history = []
+    for _ in range(epochs):
+        indices = np.random.permutation(n)               # 每轮随机洗牌打乱样本顺序
+        for start in range(0, n, batch_size):
+            idx = indices[start : start + batch_size]
+            X_b, y_b = X_aug[idx], y[idx]                # (B, d+1) 与 (B, 1)
+            err = X_b @ theta - y_b                      # 当前小批残差 (B, 1)
+            grad = (X_b.T @ err) / X_b.shape[0]          # 小批平均梯度 (d+1, 1)
+            theta = theta - lr * grad                    # 沿负梯度更新一步
+        full_err = X_aug @ theta - y
+        loss_history.append(0.5 * np.mean(full_err ** 2))
+    return theta, loss_history
+
+
+def predict_lwr(X_train_aug, y_train, x_query_aug, tau=0.5):
+    """局部加权线性回归: 针对单个查询点 x_query_aug (1, d+1) 现场重拟合"""
+    diff = X_train_aug[:, 1:] - x_query_aug[:, 1:]       # 忽略截距列求特征差 (n, d)
+    dist_sq = np.sum(diff ** 2, axis=1)                  # 欧氏距离平方 (n,)
+    weights = np.exp(-dist_sq / (2.0 * tau ** 2))        # 钟形衰减权重 (n,)
+    W = np.diag(weights)                                 # (n, n) 对角阵
+    A = X_train_aug.T @ W @ X_train_aug                  # (d+1, d+1)
+    b = X_train_aug.T @ W @ y_train                      # (d+1, 1)
+    theta_local = np.linalg.pinv(A) @ b                  # 用 pinv 防极小 tau 局部奇异
+    return (x_query_aug @ theta_local).item()            # 拆包为标量预测值
+\end{lstlisting}
+
+\textbf{三组沙盒实测结果摘要}：(1) 标准化房价数据（$n=200$）上，BGD（120 轮）与正规方程参数最大绝对差仅 $1.33 \times 10^{-3}$，固定步长小批量 SGD 因随机噪声在碗底附近轻微震荡（Loss $98.4015$ vs 精确值 $98.2966$），几何正交检验 $\|X^\top e\|_2 = 5.50 \times 10^{-11}$ 逼近机器零；(2) 人为加入英尺/平方米共线性使 4 列矩阵秩掉为 3 时，SVD 伪逆与岭回归均稳健复现最优 MSE $98.2966$（参数范数 $45.8099$ vs $45.8107$）；(3) 非线性 $y = \sin(x)$ 数据上，全局 OLS 严重欠拟合（MSE $= 0.2212$），而 LWR（$\tau = 0.4$）将均方误差压低逾 10 倍至 $0.0194$。
+
+\subsection{Day 02 随堂分层检验、个人手写答卷归档与逐题精批}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.72\linewidth]{build_assets/day02_answer.jpg}}
+\caption{Day 02 学员手写随堂答卷原始归档（2026-12-09）}
+\end{figure}
+
+\subsubsection{第 1 题（直觉与费曼复述题）}
+\textbf{原题}：(1) 从几何投影视角说明为何残差满足 $X^\top e = \mathbf{0}$，并说明加入全 1 截距列后残差均值 $\frac{1}{n}\sum_{i=1}^n e^{(i)}$ 必等于多少，不加截距列是否仍成立；(2) 为何 LWR 虽含参数 $\theta$ 仍属非参数模型，且在 $n=10^7$ 电商线上实时预测时会卡死在何处。
+
+\begin{quizbox}[第 1 题精批：几何本质一针见血，第 (2) 问补全存储与推理双重瓶颈]
+\textbf{作答亮点}：第 (1) 问堪称满分答卷。你准确点出“最小欧氏距离 $\iff$ 列空间 $C(X)$ 正交投影 $\iff X^\top e = \mathbf{0}$”，并直接抓出 $X^\top$ 第 0 行为全 $1$ 向量与 $e$ 做内积强制推出 $\sum_{i=1}^n e^{(i)} = 0$（即残差均值恒为 $0$），且严谨判断无截距列时“不一定成立”（仅当数据中心化等巧合时才可能为零）。
+
+\textbf{第 (2) 问面试升级补充}：你已准确抓住“计算成本随样本量 $n$ 攀升、需扫描全量样本算 $W$”。面试时再补全两句会更有杀伤力：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{存储与计算双重绑定 $n$}：非参数模型不仅推理计算量随 $n$ 增长，\textbf{模型自身所占内存空间也随 $n$ 线性增长}（必须永久把 $10^7$ 条原始训练集驻留内存，不能像参数模型那样练完只保留 $d$ 个数字）。
+    \item \textbf{单次在线请求的延迟与内存灾难}：当 $n = 10^7$ 时，若显式铺开 $n \times n$ 矩阵 $W$ 将消耗 $10^{14} \times 8\text{ bytes} \approx 800\text{ TB}$ 内存瞬间宕机；即便优化掉显式 $W$，\textbf{每一次用户请求}仍要现场扫一遍全量数据并重解 $O(nd^2 + d^3)$ 加权正规方程，完全无法满足线上毫秒级高并发延迟要求。
+\end{enumerate}
+\end{quizbox}
+
+\subsubsection{第 2 题（核心公式无跳步推导题）}
+\textbf{原题}：(1) 设噪声 $\epsilon^{(i)} \stackrel{\text{i.i.d.}}{\sim} \text{Laplace}(0, b)$，零跳步推导 MLE 严格等价于最小化 MAE（$L_1$ 损失）；(2) 证明当带宽 $\tau \to +\infty$ 时 LWR 退化为全局 OLS。
+
+\begin{quizbox}[第 2 题精批：推导主干完全正确，修正两处细微笔误]
+\textbf{作答亮点}：两问核心思路与概率记法（分号 $p(y^{(i)} \mid x^{(i)}; \theta)$）全部正确，推导连贯利落。
+
+\textbf{两处细微笔误精准修正}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+    \item 第 (1) 问对数似然首项笔误写成了 $-\frac{1}{n}\ln(2b)$。正确展开应为 $n$ 个相同常数相加，即 \textbf{$-n\ln(2b)$}：
+    \[
+        \ell(\theta) = \sum_{i=1}^{n}\left[\ln\frac{1}{2b} - \frac{|y^{(i)} - \theta^\top x^{(i)}|}{b}\right] = -n\ln(2b) - \frac{1}{b}\sum_{i=1}^{n}\big|y^{(i)} - \theta^\top x^{(i)}\big|.
+    \]
+    因首项与 $\theta$ 无关且 $-\frac{1}{b} < 0$，故 $\arg\max_\theta \ell(\theta) = \arg\min_\theta \sum_{i=1}^n |y^{(i)} - \theta^\top x^{(i)}| = \arg\min_\theta \frac{1}{n}\sum_{i=1}^n |y^{(i)} - \theta^\top x^{(i)}|$（MAE）。
+    \item 第 (2) 问最后一行将矩阵逆上标误笔写作转置 $(X^\top X)^\top X^\top Y$，正确应为 \textbf{$(X^\top X)^{-1} X^\top \vec{y} = \theta^*_{\text{OLS}}$}。
+\end{enumerate}
+\end{quizbox}
+
+\subsubsection{第 3 题（\texttt{NumPy} 代码维度与排错实战题）}
+\textbf{原题}：找出“先拼截距再标准化、测试集独立标准化、岭回归直接加 \texttt{lam * np.eye(4)} 且 \texttt{y\_train} 是一维 \texttt{(100,)}”片段中的 3 处工程与数学 Bug，说明后果并写出修正代码与 Shape。
+
+\begin{errorbox}[第 3 题错因精准诊断：揪出“全数据标准化”数据泄漏误区与截距惩罚盲点]
+\textbf{作答亮点}：你准确揪出了第 1 处（必须先标准化再加截距列，否则全 1 列方差为 0 导致 $0/0$ 产生 \texttt{NaN} 污染整个矩阵）以及第 3 处中的标签维度规范（\texttt{y\_train} 应从一维 \texttt{(100,)} 转为二维列向量 \texttt{(100, 1)}）。
+
+\textbf{2 处关键错因与遗漏诊断}：
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{核心误区（Bug 2 答错）}：你写成了“测试集标准化要用\textbf{全数据}的 mean 和 std”。这是机器学习工程中的大忌——\textbf{数据泄漏（Data Leakage）}。把测试集并入计算均值和标准差，等于训练阶段偷看了未来数据的分布信息，不仅会导致离线评估指标虚高，而且在线上单条用户实时预测时根本不存在所谓的“全数据”。\textbf{唯一铁律：只用训练集 \texttt{X\_train} 算出的 \texttt{mean\_tr} 和 \texttt{std\_tr}，原封不动去转换 \texttt{X\_test}}。
+    \item \textbf{重要遗漏（Bug 3 另一半）}：\texttt{lam * np.eye(4)} 连同第 0 维的\textbf{截距项 $\theta_0$ 一起做了 $L_2$ 惩罚}。截距项控制全局基准平移而非特征斜率复杂度，惩罚 $\theta_0$ 会把预测均值强行拉向 0 并破坏平移不变性。正确做法是令 \texttt{I\_reg = np.eye(4); I\_reg[0, 0] = 0.0}。
+\end{enumerate}
+
+\textbf{完整修正代码与精确张量 Shape 标注}：
+\begin{lstlisting}
+# 1. 先仅用训练集统计量标准化原始特征 (防 0/0 与数据泄漏)
+mean_tr = np.mean(X_train, axis=0, keepdims=True)        # Shape: (1, 3)
+std_tr  = np.std(X_train, axis=0, keepdims=True)         # Shape: (1, 3)
+std_tr  = np.where(std_tr < 1e-12, 1.0, std_tr)          # Shape: (1, 3)
+X_train_s = (X_train - mean_tr) / std_tr                 # Shape: (100, 3)
+X_test_s  = (X_test  - mean_tr) / std_tr                 # 复用训练集统计 (20, 3)
+
+# 2. 标准化之后再拼全 1 截距列
+X_train_aug = np.hstack([np.ones((100, 1)), X_train_s])  # Shape: (100, 4)
+X_test_aug  = np.hstack([np.ones((20, 1)),  X_test_s])   # Shape: (20, 4)
+
+# 3. 锁死二维列向量 y 并放过截距项正则惩罚
+y_col = y_train.reshape(-1, 1)                           # Shape: (100, 1)
+I_reg = np.eye(4); I_reg[0, 0] = 0.0                     # Shape: (4, 4)
+A = X_train_aug.T @ X_train_aug + lam * I_reg            # Shape: (4, 4)
+b = X_train_aug.T @ y_col                                # Shape: (4, 1)
+theta = np.linalg.solve(A, b)                            # Shape: (4, 1)
+\end{lstlisting}
+\end{errorbox}
+
+\subsubsection{第 4 题（算法岗面试真题场景追问）}
+\textbf{原题}：(1) 面对 $n=10^6, d=5\times 10^4$ 且含近似共线特征的数据，选正规方程还是 Mini-batch SGD；(2) 若特征 $x_1$ 单位由米换算为毫米（数值 $\times 1000$），在 OLS 与岭回归下，$\theta_1^*$、预测值 $\hat{y}$ 与条件数 $\kappa$ 分别如何变化。
+
+\begin{errorbox}[第 4 题错因精准诊断：彻底厘清 OLS 与岭回归的尺度不变性核心考点]
+\textbf{作答亮点}：第 (1) 问选型与时间复杂度分析（$O(nd^2+d^3)$ vs $O(Knd)$）完全正确。面试加分项是顺口估算量级：$d=5\times 10^4$ 时，仅存储 $X^\top X$ 稠密矩阵就需 $(5\times 10^4)^2 \times 8\text{ B} = 20\text{ GB}$ 内存，计算 $X^\top X$ 需 $2.5\times 10^{15}$ 次浮点运算，且近似共线会引发求逆数值病态；而 Mini-batch SGD 权重仅占 $400\text{ KB}$，流式扫描轻松落地。
+
+\textbf{第 (2) 问核心概念反转纠正（大厂一面超高频陷阱题）}：
+你在手写稿中将 OLS 与岭回归的表现恰好记反了（误以为 OLS 误差会变大、而岭回归能压住 $\kappa$ 并控制变化）。下面把两者的严格数学机制彻底讲清：
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{无正则 OLS（严格尺度不变性）}：令新特征 $x_1' = 1000 x_1$，目标函数 $\|X\theta - \vec{y}\|_2^2$ 中 $\theta_1 x_1 = (\theta_1/1000) x_1'$ 完全等价。因此理论上\textbf{最优权重精确缩小 1000 倍（$\theta_1'^* = \theta_1^*/1000$），最终预测值 $\hat{y}$ 保持百分百不变，模型本身没有任何精度误差}。真正变坏的是优化难度：$X^\top X$ 中对应 $x_1$ 的元素放大了 $1000^2 = 10^6$ 倍，\textbf{条件数 $\kappa = \lambda_{\max}/\lambda_{\min}$ 剧增至最高 $10^6$ 倍}，导致梯度下降收敛极慢（你关于 $\kappa$ 变大的判断是正确的）。
+    \item \textbf{岭回归 Ridge（破坏尺度不变性）}：在目标函数中加入 $\frac{\lambda}{2}\theta_1'^2$ 后，把 $x_1$ 放大 $1000$ 倍只需将 $\theta_1'$ 缩小 $1000$ 倍就能输出同等贡献，此时它承受的正则惩罚 $\frac{\lambda}{2}(\theta_1/1000)^2 = 10^{-6}\cdot\frac{\lambda}{2}\theta_1^2$ 凭空缩小了\textbf{一百万倍}。相当于换个小单位就让特征 $x_1$ \textbf{逃脱了 $L_2$ 惩罚}。因此新的岭回归解 $|\theta_1'^*| > |\theta_{1,\text{ridge}}^*|/1000$（更贴近无正则 OLS 解），\textbf{模型预测值 $\hat{y}$ 会发生实质改变}。同时，由于固定 $\lambda$ 远小于暴涨 $10^6$ 倍后的 $\lambda_{\max}$，岭回归条件数 $\kappa_{\text{ridge}} = (\lambda_{\max}+\lambda)/(\lambda_{\min}+\lambda)$ 同样会大幅攀升（$\lambda I$ 只能兜底防止 $\lambda_{\min} = 0$，拦不住 $\lambda_{\max}$ 爆炸）。
+\end{enumerate}
+\end{errorbox}
+
+\begin{intuitionbox}[Day 03 开场回顾清单]
+明天进入 Day 03（逻辑回归、感知机与二阶牛顿法）前，我们将先用 3 分钟定向复盘今天记录在案的三个巩固点：(1) 测试集标准化必须严格复用\textbf{训练集}统计量（严禁合并全数据造成数据泄漏），且岭回归须放过截距项 $\theta_0$；(2) \textbf{OLS 的尺度不变性 vs 岭回归的尺度敏感性}（换单位为何让特征逃脱 $L_2$ 惩罚）；(3) 推导细节校验（$n$ 项常数求和是 $-n\ln(2b)$ 而非 $-\frac{1}{n}\ln(2b)$，正规方程是逆矩阵 $(X^\top X)^{-1}$）。
+\end{intuitionbox}
