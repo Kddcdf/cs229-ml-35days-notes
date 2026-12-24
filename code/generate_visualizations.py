@@ -768,6 +768,228 @@ def make_ch03_newton_and_explosion():
     save_clean(fig, "ch03_newton_vs_gd_and_separable_explosion.png")
 
 
+def make_ch04_glm_framework():
+    """生成 Day 04 广义线性模型（GLM）指数族概率大一统严格对称架构图。"""
+    fig = plt.figure(figsize=(12.2, 5.4))
+    add_outer_card(fig, pad=0.010)
+    ax = fig.add_axes([0.02, 0.03, 0.96, 0.94])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    ax.text(0.50, 0.955, "广义线性模型（GLM）指数族概率大一统架构：为什么四大模型梯度同源且全局凸",
+            ha="center", va="center", fontsize=12.5, fontweight="bold", color=C_NAVY)
+
+    # 顶层统一公理核心框（严格水平居中 cx = 0.50）
+    draw_box(
+        ax, 0.50, 0.815, 0.84, 0.165,
+        "GLM 三大构造公设与指数族分布统一母式",
+        r"$p(y;\eta)=b(y)\exp(\eta^\top T(y)-a(\eta)),\quad \eta=\theta^\top x,\quad h_\theta(x)=\mathbb{E}[T(y)\mid x]=\nabla_\eta a(\eta),\quad \mathrm{Var}[T(y)]=\nabla_\eta^2 a(\eta)\succeq 0$",
+        fc=C_LIGHT_VIOLET, ec=C_VIOLET, tc="#5B21B6", fs=10.6, sub_fs=9.1, lw=1.6
+    )
+
+    # 中间四列严格左右对称分支：cxs = [0.135, 0.378, 0.622, 0.865]
+    cxs = [0.135, 0.378, 0.622, 0.865]
+    cols = [
+        (
+            "连续实值 · 高斯分布",
+            r"$y\mid x \sim \mathcal{N}(\mu, 1)$" + "\n" + r"$\eta = \mu,\; a(\eta)=\frac{1}{2}\eta^2$",
+            "普通最小二乘线性回归",
+            r"$h_\theta(x)=a'(\eta)=\theta^\top x$" + "\n" + "恒等响应 · 导出均方误差 MSE",
+            C_LIGHT_BLUE, C_BLUE, C_NAVY,
+        ),
+        (
+            "二元分类 · 伯努利分布",
+            r"$y\mid x \sim \mathrm{Bernoulli}(\phi)$" + "\n" + r"$\eta = \ln\frac{\phi}{1-\phi},\; a(\eta)=\ln(1+e^\eta)$",
+            "二分类逻辑回归",
+            r"$h_\theta(x)=a'(\eta)=\frac{1}{1+e^{-\theta^\top x}}$" + "\n" + "自然涌现 Sigmoid · 二元交叉熵",
+            C_LIGHT_GREEN, C_GREEN, C_TEAL,
+        ),
+        (
+            "多类互斥 · 类别分布",
+            r"$y\mid x \sim \mathrm{Categorical}(\phi_1,\dots,\phi_k)$" + "\n" + r"$\eta_i=\ln(\phi_i/\phi_k),\; a(\eta)=\ln(1+\sum e^{\eta_j})$",
+            "多分类 Softmax 回归",
+            r"$\phi_i = \exp(\theta_i^\top x)\;/\;\sum_j \exp(\theta_j^\top x)$" + "\n" + "LLM 词表输出头 · 多类交叉熵",
+            C_LIGHT_AMBER, C_AMBER, C_DARK_AMBER,
+        ),
+        (
+            "非负计数 · 泊松分布",
+            r"$y\mid x \sim \mathrm{Poisson}(\lambda)$" + "\n" + r"$\eta = \ln\lambda,\; a(\eta)=e^\eta$",
+            "泊松计数回归",
+            r"$h_\theta(x)=a'(\eta)=e^{\theta^\top x} > 0$" + "\n" + "门店客流 / 曝光点击频次建模",
+            C_LIGHT_RED, C_RED, "#991B1B",
+        ),
+    ]
+
+    for cx, (t1, s1, t2, s2, fc, ec, tc) in zip(cxs, cols):
+        draw_arrow(ax, 0.50 if abs(cx - 0.50) < 0.01 else (0.35 if cx < 0.5 else 0.65), 0.728, cx, 0.648, color=ec, lw=1.5)
+        draw_box(ax, cx, 0.555, 0.215, 0.165, t1, s1, fc=fc, ec=ec, tc=tc, fs=9.6, sub_fs=8.3, lw=1.45)
+        draw_arrow(ax, cx, 0.468, cx, 0.402, color=ec, lw=1.5)
+        draw_box(ax, cx, 0.310, 0.215, 0.165, t2, s2, fc=fc, ec=ec, tc=tc, fs=9.6, sub_fs=8.3, lw=1.45)
+        draw_arrow(ax, cx, 0.223, cx, 0.165, color=C_NAVY, lw=1.4)
+
+    # 底层统一优化定理横栏（严格水平居中 cx = 0.50）
+    draw_box(
+        ax, 0.50, 0.095, 0.88, 0.125,
+        "指数族统一优化推论（彻底解开原书第 24 页留下的梯度同形悬念）",
+        r"负对数似然梯度恒为 $\nabla_\theta J = \frac{1}{n}X^\top(h_\theta(X) - y)$，海森矩阵恒为 $H = \frac{1}{n}X^\top \mathrm{diag}(\mathrm{Var}[y^{(i)}]) X \succeq 0$（全族天然全局凸）",
+        fc="#F1F5F9", ec=C_NAVY, tc=C_NAVY, fs=10.0, sub_fs=8.8, lw=1.5
+    )
+
+    save_clean(fig, "ch04_glm_unification_framework.png")
+
+
+def make_ch04_softmax_and_temperature():
+    """生成 Day 04 三分类 Softmax 线性决策边界（左）与大模型解码温度缩放效应（右）对称双联图。"""
+    fig = plt.figure(figsize=(12.2, 4.65))
+    add_outer_card(fig, pad=0.010)
+    gs = fig.add_gridspec(1, 2, left=0.065, right=0.955, bottom=0.14, top=0.86, wspace=0.22)
+
+    # 左图：实测训练三分类 Softmax 回归的分片线性决策域
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "三分类 Softmax 回归实测：分片线性超平面决策域", r"特征维度 $x_1$", r"特征维度 $x_2$")
+
+    rng = np.random.default_rng(2026)
+    X0 = rng.normal(loc=[-1.6, -1.0], scale=0.60, size=(65, 2))
+    X1 = rng.normal(loc=[1.6, -1.0], scale=0.60, size=(65, 2))
+    X2 = rng.normal(loc=[0.0, 1.65], scale=0.60, size=(65, 2))
+    X_all = np.vstack([X0, X1, X2])
+    Xa = np.hstack([np.ones((len(X_all), 1)), X_all])
+    y_idx = np.array([0] * 65 + [1] * 65 + [2] * 65)
+    Y_oh = np.eye(3)[y_idx]
+
+    Theta = np.zeros((3, 3))
+    I_reg = np.diag([0.0, 1.0, 1.0])
+    for _ in range(350):
+        Z = Xa @ Theta
+        Z_shift = Z - Z.max(axis=1, keepdims=True)
+        P = np.exp(Z_shift) / np.sum(np.exp(Z_shift), axis=1, keepdims=True)
+        grad = (Xa.T @ (P - Y_oh)) / len(Xa) + 1e-2 * (I_reg @ Theta)
+        Theta -= 0.5 * grad
+
+    gx = np.linspace(-3.4, 3.4, 240)
+    gy = np.linspace(-2.8, 3.4, 240)
+    GX, GY = np.meshgrid(gx, gy)
+    G_aug = np.column_stack([np.ones(GX.ravel().shape), GX.ravel(), GY.ravel()])
+    GZ = G_aug @ Theta
+    GZ -= GZ.max(axis=1, keepdims=True)
+    GP = np.exp(GZ) / np.sum(np.exp(GZ), axis=1, keepdims=True)
+    G_cls = np.argmax(GP, axis=1).reshape(GX.shape)
+
+    from matplotlib.colors import ListedColormap
+    cmap_bg = ListedColormap(["#DBEAFE", "#D1FAE5", "#FEF3C7"])
+    ax1.contourf(GX, GY, G_cls, levels=[-0.5, 0.5, 1.5, 2.5], cmap=cmap_bg, alpha=0.72)
+    ax1.contour(GX, GY, G_cls, levels=[0.5, 1.5], colors=C_NAVY, linewidths=1.6, linestyles="--")
+
+    ax1.scatter(X0[:, 0], X0[:, 1], c=C_BLUE, s=26, edgecolors="white", lw=0.5, label="类别 1 样本")
+    ax1.scatter(X1[:, 0], X1[:, 1], c=C_GREEN, s=26, marker="s", edgecolors="white", lw=0.5, label="类别 2 样本")
+    ax1.scatter(X2[:, 0], X2[:, 1], c=C_AMBER, s=30, marker="^", edgecolors="white", lw=0.5, label="类别 3 样本")
+    ax1.text(0.0, -0.08, r"三线交汇点" + "\n" + r"$\theta_1^\top x = \theta_2^\top x = \theta_3^\top x$",
+             ha="center", va="center", fontsize=8.3, fontweight="bold", color=C_NAVY,
+             bbox=dict(boxstyle="round,pad=0.22", fc="white", ec=C_NAVY, lw=0.9))
+    ax1.set_xlim(-3.4, 3.4)
+    ax1.set_ylim(-2.8, 3.4)
+    ax1.legend(loc="upper right", fontsize=8.2, frameon=True, facecolor="white")
+
+    # 右图：温度系数 tau 对 Softmax 概率分布熵的塑造（衔接 LLM 采样解码）
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, r"Softmax 温度缩放 $\mathrm{softmax}(t / \tau)$（衔接大模型采样）",
+               "候选类别 / 词表 Token（固定原始打分 t = [2.2, 1.0, -0.4, -1.3]）", "归一化输出概率")
+
+    raw_t = np.array([2.2, 1.0, -0.4, -1.3])
+    labels_tok = ["Token A\n(t=2.2)", "Token B\n(t=1.0)", "Token C\n(t=-0.4)", "Token D\n(t=-1.3)"]
+    x_pos = np.arange(len(raw_t))
+    width = 0.25
+
+    configs = [
+        (0.30, C_VIOLET, r"低温 $\tau=0.3$（尖锐趋近贪心 One-hot）"),
+        (1.00, C_BLUE, r"标准 $\tau=1.0$（原始极大似然概率）"),
+        (3.50, C_AMBER, r"高温 $\tau=3.5$（平坦高熵鼓励多样探索）"),
+    ]
+    for idx, (tau, col, lab) in enumerate(configs):
+        st = raw_t / tau
+        st -= np.max(st)
+        p_tau = np.exp(st) / np.sum(np.exp(st))
+        bars = ax2.bar(x_pos + (idx - 1) * width, p_tau, width=width * 0.92, color=col, alpha=0.88, edgecolor="white", label=lab)
+        for b in bars:
+            h = b.get_height()
+            ax2.text(b.get_x() + b.get_width() / 2, h + 0.018, f"{h:.2f}", ha="center", va="bottom", fontsize=7.8, color=C_SLATE)
+
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(labels_tok, fontsize=8.8)
+    ax2.set_ylim(0, 1.08)
+    ax2.legend(loc="upper right", fontsize=8.2, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch04_softmax_boundaries_and_temperature.png")
+
+
+def make_ch04_roc_pr_imbalance():
+    """生成 Day 04 样本平衡 (1:1) vs 极度不平衡 (1:50) 下 ROC 曲线稳定性与 PR 曲线敏感性实测对比图。"""
+    fig = plt.figure(figsize=(12.2, 4.65))
+    add_outer_card(fig, pad=0.010)
+    gs = fig.add_gridspec(1, 2, left=0.065, right=0.955, bottom=0.14, top=0.86, wspace=0.22)
+
+    rng = np.random.default_rng(7)
+    pos_scores = rng.normal(loc=1.55, scale=1.0, size=600)
+    neg_bal = rng.normal(loc=0.0, scale=1.0, size=600)          # 1 : 1 平衡负样本
+    neg_imb = rng.normal(loc=0.0, scale=1.0, size=30000)        # 1 : 50 极度不平衡负样本
+
+    def get_roc_pr(pos_s, neg_s):
+        y = np.concatenate([np.ones(len(pos_s)), np.zeros(len(neg_s))])
+        s = np.concatenate([pos_s, neg_s])
+        order = np.argsort(-s)
+        y_sorted = y[order]
+        tps = np.cumsum(y_sorted == 1)
+        fps = np.cumsum(y_sorted == 0)
+        tpr = np.concatenate([[0.0], tps / len(pos_s)])
+        fpr = np.concatenate([[0.0], fps / len(neg_s)])
+        prec = tps / (tps + fps)
+        rec = tps / len(pos_s)
+        # prepend (recall=0, precision=1)
+        prec = np.concatenate([[1.0], prec])
+        rec = np.concatenate([[0.0], rec])
+        roc_auc = float(np.trapezoid(tpr, fpr) if hasattr(np, "trapezoid") else np.trapz(tpr, fpr))
+        pr_auc = float(np.trapezoid(prec, rec) if hasattr(np, "trapezoid") else np.trapz(prec, rec))
+        return fpr, tpr, roc_auc, rec, prec, pr_auc
+
+    fpr_b, tpr_b, rauc_b, rec_b, prec_b, pauc_b = get_roc_pr(pos_scores, neg_bal)
+    fpr_i, tpr_i, rauc_i, rec_i, prec_i, pauc_i = get_roc_pr(pos_scores, neg_imb)
+
+    # 左图：ROC 曲线（负样本暴增 50 倍，曲线几乎完全重合）
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_axis(ax1, "ROC 曲线：对正负比例缩放天然不敏感", "假正例率 FPR = FP / (FP + TN)", "真正例率 TPR (Recall) = TP / (TP + FN)")
+    ax1.plot(fpr_b, tpr_b, "-", color=C_BLUE, lw=2.5, label=f"1:1 平衡数据集 (ROC-AUC = {rauc_b:.3f})")
+    ax1.plot(fpr_i, tpr_i, "--", color=C_RED, lw=2.2, label=f"1:50 极度不平衡 (ROC-AUC = {rauc_i:.3f})")
+    ax1.plot([0, 1], [0, 1], ":", color=C_MUTED, lw=1.4, label="随机猜测基线 (AUC = 0.500)")
+    ax1.fill_between(fpr_i, 0, tpr_i, color=C_BLUE, alpha=0.08)
+    ax1.annotate("两条 ROC 几乎完全重合\n因 TPR 与 FPR 各自在\n正/负类内部独立归一化",
+                 xy=(0.16, 0.78), xytext=(0.36, 0.36),
+                 fontsize=8.6, fontweight="bold", color=C_NAVY,
+                 bbox=dict(boxstyle="round,pad=0.28", fc="white", ec=C_NAVY, lw=0.9),
+                 arrowprops=dict(arrowstyle="->", color=C_NAVY, lw=1.2))
+    ax1.set_xlim(-0.02, 1.02)
+    ax1.set_ylim(-0.02, 1.04)
+    ax1.legend(loc="lower right", fontsize=8.2, frameon=True, facecolor="white")
+
+    # 右图：PR 曲线（同一组打分分布，负样本暴增 50 倍后查准率骤降）
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_axis(ax2, "PR 曲线：精准暴露极度不平衡下的假阳性洪峰", "查全率 Recall = TP / (TP + FN)", "查准率 Precision = TP / (TP + FP)")
+    ax2.plot(rec_b, prec_b, "-", color=C_BLUE, lw=2.5, label=f"1:1 平衡数据集 (PR-AUC = {pauc_b:.3f})")
+    ax2.plot(rec_i, prec_i, "-", color=C_RED, lw=2.5, label=f"1:50 极度不平衡 (PR-AUC = {pauc_i:.3f})")
+    ax2.axhline(600 / 30600, linestyle=":", color=C_RED, lw=1.4, label="1:50 随机猜测基线 (正例率 = 0.020)")
+    ax2.fill_between(rec_i, 0, prec_i, color=C_RED, alpha=0.09)
+    ax2.annotate("负样本扩容 50 倍后：\n微小 FPR 也会产生海量 FP\n迅速冲垮分母 TP + FP",
+                 xy=(0.24, 0.24), xytext=(0.36, 0.44),
+                 fontsize=8.6, fontweight="bold", color=C_RED,
+                 bbox=dict(boxstyle="round,pad=0.28", fc="white", ec=C_RED, lw=0.9),
+                 arrowprops=dict(arrowstyle="->", color=C_RED, lw=1.2))
+    ax2.set_xlim(-0.02, 1.02)
+    ax2.set_ylim(-0.02, 1.05)
+    ax2.legend(loc="upper right", fontsize=8.1, frameon=True, facecolor="white")
+
+    save_clean(fig, "ch04_roc_pr_imbalance_and_auc_ranksum.png")
+
+
 def make_causal_strip(filename, chapter_tag, steps_list):
     """生成严格水平居中对称的四步因果演进脉络横幅图（替代易报错的 Mermaid 流程图）。"""
     fig = plt.figure(figsize=(12.2, 2.15))
@@ -835,4 +1057,17 @@ if __name__ == "__main__":
             ("模块四 · 二阶牛顿法与凸性", "海森矩阵证明全局凸\n6 步二次收敛与高维边界"),
         ],
     )
-    print("All 13 high-DPI figures generated successfully.")
+    make_ch04_glm_framework()
+    make_ch04_softmax_and_temperature()
+    make_ch04_roc_pr_imbalance()
+    make_causal_strip(
+        "ch04_causal_roadmap.png",
+        "Day 04 本节脉络：从多分类 Softmax 与 GLM 指数族大一统到工业排序评估指标",
+        [
+            ("模块一 · 多分类 Softmax", "平移不变性与防上溢\n交叉熵梯度零跳步求导"),
+            ("模块二 · GLM 指数族统一", "对数配分函数矩恒等式\n四大回归分类同源导出"),
+            ("模块三 · ROC/PR 与不平衡", "混淆矩阵与查准查全权衡\n极度不平衡下 PR 敏感性"),
+            ("模块四 · AUC 手撕与 GAUC", "成对排序概率物理意义\nO(N log N) 秩和法与 GAUC"),
+        ],
+    )
+    print("All 17 high-DPI figures generated successfully.")

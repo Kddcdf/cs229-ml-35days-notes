@@ -1,0 +1,207 @@
+\daychapter{Day 04}{多分类 Softmax、广义线性模型（GLM）与工业评估指标}{\texttt{main\_notes.pdf} Ch 2 §2.3 \& Ch 3 (p.25--34) + 工业评估指标盲区增补}{2026-12-24}
+
+\subsection{开场衔接复盘与多分类建模痛点：从二元走向多类竞争（§2.3 前半）}
+
+\begin{intuitionbox}[连接 Day 02--03 与本日核心主线的三条桥梁]
+(1) \textbf{从二元 Sigmoid 到多类 Softmax}：Day 03 用 $g(z) = 1/(1+e^{-z})$ 将线性打分映射为二元概率；当类别扩展至 $k$ 个互斥离散状态（乃至大语言模型 $15$ 万词表 Token）时，二元 Sigmoid 正是多分类 \textbf{Softmax} 在 $k=2$ 时的特例。(2) \textbf{防溢出工程脉络}：利用 Softmax 的\textbf{平移不变性}，导出工业框架标配的 \texttt{Max-Shift} 与 \texttt{Log-Sum-Exp} 防溢出变形。(3) \textbf{解开原书第 24 页悬念}：为何线性回归与逻辑回归源自截然不同的概率分布与非线性映射，极大似然梯度却都等于 $(h_\theta(x) - y)x$？本讲第三节将由\textbf{指数族分布与广义线性模型（GLM）}给出统一证明。
+\end{intuitionbox}
+
+面对多分类目标 $y \in \{1, 2, \dots, k\}$，直接用单输出线性回归拟合整数编号 $1,\dots,k$ 会强加荒谬的序数等距关系；而各自独立训练 $k$ 个二元 Sigmoid 分类器则无法满足概率总和等于 $1$ 的公理。因此，我们将条件分布建模为参数为 $(\phi_1, \dots, \phi_k)$（满足 $\phi_i \ge 0$ 且 $\sum_{i=1}^k \phi_i = 1$）的\textbf{类别分布（Categorical / 单次试验 Multinomial）}。为每个类别配备参数列向量 $\theta_i \in \mathbb{R}^{d+1}$，记线性打分（Logits）$t_i = \theta_i^\top x$，通过“先取指数保非负、再除以总和保归一”定义 \textbf{Softmax 函数}：
+\[
+    P(y = i \mid x; \Theta) = \phi_i = \frac{\exp(t_i)}{\sum_{j=1}^{k}\exp(t_j)} = \frac{\exp(\theta_i^\top x)}{\sum_{j=1}^{k}\exp(\theta_j^\top x)}, \qquad i = 1, \dots, k.
+\]
+将参数拼为矩阵 $\Theta = [\theta_1, \dots, \theta_k] \in \mathbb{R}^{(d+1)\times k}$，对批量特征矩阵 $X \in \mathbb{R}^{n\times (d+1)}$ 一次乘法 $T = X\Theta \in \mathbb{R}^{n\times k}$ 即可并行算出全量打分。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{build_fig/ch04_softmax_boundaries_and_temperature.png}
+\caption{三分类 Softmax 回归实测分片线性凸决策域（左）；温度缩放 $\operatorname{softmax}(t/\tau)$ 对分布熵的调控（右）}
+\label{fig:day04_softmax_temp}
+\end{figure}
+
+Softmax 具备三条贯穿经典分类与现代大模型的核心性质：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{分片线性超平面边界与温度缩放}（图 \ref{fig:day04_softmax_temp}）：$\phi_i \ge \phi_j \iff (\theta_i - \theta_j)^\top x \ge 0$，两两分界仍为线性超平面；引入温度系数 $\operatorname{softmax}(t/\tau)$ 时，$\tau \to 0^+$ 分布锐化坍缩为独热 \texttt{argmax}，$\tau \to +\infty$ 平坦化为 $1/k$ 均匀分布。
+    \item \textbf{平移不变性与 \texttt{Max-Shift} 绝对防上溢}：对任意常数 $c$，$\frac{\exp(t_i - c)}{\sum_j \exp(t_j - c)} = \frac{\exp(t_i)}{\sum_j \exp(t_j)}$。工程实现必取 $c = m = \max_j t_j$，使全部指数 $t_j - m \le 0$、$\exp(t_j - m) \in (0, 1]$ \textbf{永不上溢}，且最大值处 $\exp(0) = 1$ 确保分母 $\ge 1$ \textbf{永不除零}。
+    \item \textbf{参数冗余与 $k=2$ 退化为二分类 Sigmoid}：将所有 $\theta_i$ 同减任意向量 $\psi$ 预测概率不变（自由度为 $k-1$）。当 $k=2$ 时取 $\psi = \theta_2$ 并令 $\theta = \theta_1 - \theta_2$，即得 $\phi_1 = \frac{e^{\theta^\top x}}{e^{\theta^\top x} + 1} = \frac{1}{1 + e^{-\theta^\top x}}$。加入 $L_2$ 正则项后可自动消除平移冗余并锁定满足 $\sum_{j=1}^k \theta_j = \mathbf{0}$ 的唯一最小范数解。
+\end{enumerate}
+
+\subsection{多分类交叉熵损失与零跳步梯度求导（§2.3 后半）}
+
+单样本负对数似然即\textbf{多分类交叉熵损失}，配合平移常数 $m = \max_j t_j$ 写作防上下溢的 \texttt{Log-Sum-Exp} 形式（这正是 PyTorch \texttt{nn.CrossEntropyLoss} 要求直接输入原始 \texttt{logits} 而非概率值的工程根源）：
+\[
+    \ell_{\text{ce}}(t, y) = -\ln\frac{\exp(t_y)}{\sum_{j=1}^{k}\exp(t_j)} = -t_y + \ln\sum_{j=1}^{k}\exp(t_j) = -t_y + m + \ln\sum_{j=1}^{k}\exp(t_j - m).
+\]
+
+\begin{mathbox}[补齐原书第 27 页跳步：多分类交叉熵对 Logits 与参数矩阵 $\Theta$ 的零跳步求导]
+对 $\ell_{\text{ce}}(t, y) = -t_y + \ln\sum_{j=1}^k e^{t_j}$ 关于第 $i$ 个打分分量 $t_i$ 求偏导：
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item 第一项 $-t_y$ 对 $t_i$ 求导：当 $i = y$（命中真实类）时导数为 $-1$；当 $i \neq y$ 时不含 $t_i$，导数为 $0$，合并记为指示函数 $-\mathbb{I}\{y = i\}$。
+    \item 第二项对 $t_i$ 求导：内层求和仅 $j=i$ 项含 $t_i$，故 $\frac{\partial}{\partial t_i}\ln\sum_{j=1}^k e^{t_j} = \frac{e^{t_i}}{\sum_{j=1}^k e^{t_j}} = \phi_i$。
+    \item 合并得 $\frac{\partial \ell_{\text{ce}}}{\partial t_i} = \phi_i - \mathbb{I}\{y = i\}$，写成向量形式为 $\nabla_t \ell_{\text{ce}} = \phi - e_y \in \mathbb{R}^{k\times 1}$（$e_y$ 为第 $y$ 位为 $1$ 的独热基向量）。由链式法则 $\nabla_{\theta_i}\ell_{\text{ce}} = (\phi_i - \mathbb{I}\{y=i\})x$；汇总 $n$ 条样本预测概率矩阵 $P \in \mathbb{R}^{n\times k}$ 与独热标签矩阵 $Y \in \{0,1\}^{n\times k}$，核对维度 $(d+1, n)\times (n, k) \to (d+1, k)$，即得全批量矩阵梯度：
+    \[
+        \nabla_\Theta J(\Theta) = \frac{1}{n} X^\top (P - Y) \in \mathbb{R}^{(d+1)\times k}.
+    \]
+\end{enumerate}
+\end{mathbox}
+
+\subsection{广义线性模型（GLM）：用指数族分布大一统回归与分类（Ch 3）}
+
+若概率分布可写作标准母式 $p(y; \eta) = b(y)\exp\big(\eta^\top T(y) - a(\eta)\big)$，则称其属于\textbf{指数族分布}（$\eta$ 为自然参数，$T(y)$ 为充分统计量，$b(y)$ 为基底度量，$a(\eta) = \ln\int b(y)\exp(\eta^\top T(y))\,dy$ 为确保全概率积分为 $1$ 的\textbf{对数配分函数}）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{build_fig/ch04_glm_unification_framework.png}
+\caption{广义线性模型（GLM）大一统全景：从同一指数族母式自动导出四大经典回归与分类模型}
+\end{figure}
+
+\begin{mathbox}[填平原书第 3 章隐藏枢纽：对数配分函数一二阶矩恒等式与全族统一凸优化证明]
+对归一化恒等式 $\int b(y)\exp(\eta T(y) - a(\eta))\,dy = 1$ 两边关于标量自然参数 $\eta$ 连续求导两次（离散求和与多维向量完全同理）：
+\[
+\begin{aligned}
+    \text{一阶：}\;& \int \underbrace{b(y)\exp(\eta T(y) - a(\eta))}_{p(y;\eta)}\big(T(y) - a'(\eta)\big)\,dy = 0 \implies a'(\eta) = \mathbb{E}[T(y); \eta], \\
+    \text{二阶：}\;& \int p(y;\eta)\big(T(y) - a'(\eta)\big)^2 dy - a''(\eta)\int p(y;\eta)\,dy = 0 \implies a''(\eta) = \operatorname{Var}[T(y); \eta] \ge 0.
+\end{aligned}
+\]
+在 \textbf{GLM 三大建模公设}（(1) $y\mid x;\theta \sim \text{ExponentialFamily}(\eta)$；(2) 预测假设取条件期望 $h_\theta(x) = \mathbb{E}[T(y)\mid x;\theta] = a'(\eta)$，即正则响应函数；(3) 线性设计 $\eta = \theta^\top x$）下，单样本负对数似然 $-\ln p = -\ln b(y) - (\theta^\top x)T(y) + a(\theta^\top x)$ 的梯度与海森矩阵一步导出：
+\[
+    \nabla_\theta (-\ln p) = \big(h_\theta(x) - T(y)\big)x, \qquad
+    \nabla_\theta^2 (-\ln p) = \operatorname{Var}[T(y)\mid x]\,x x^\top \succeq 0.
+\]
+这从根源上证明了：\textbf{所有标准 GLM 的极大似然梯度必然同形于 $(h_\theta(x) - y)x$，且因方差非负，其负对数似然损失曲面在全空间天然全局凸}。
+\end{mathbox}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.34}
+\small
+\begin{tabular}{@{} >{\bfseries\raggedright\arraybackslash}p{2.25cm} >{\raggedright\arraybackslash}p{2.65cm} >{\raggedright\arraybackslash}p{2.05cm} >{\raggedright\arraybackslash}p{2.65cm} >{\raggedright\arraybackslash}p{2.65cm} >{\raggedright\arraybackslash}p{2.55cm} @{}}
+\toprule
+业务预测类型 & 指数族成员分布 & 自然参数 $\eta$ & 对数配分函数 $a(\eta)$ & 正则响应 $h_\theta(x)=a'(\eta)$ & 导出的经典模型 \\
+\midrule
+连续实数回归 & 高斯 $\mathcal{N}(\mu, 1)$ & $\mu$ & $\frac{1}{2}\eta^2$ & $\theta^\top x$ & 线性回归（MSE） \\
+二元分类概率 & 伯努利 $\text{Bern}(\phi)$ & $\ln\frac{\phi}{1-\phi}$ & $\ln(1 + e^\eta)$ & $\frac{1}{1 + e^{-\theta^\top x}}$ & 逻辑回归（BCE） \\
+多类互斥概率 & 类别 $\text{Cat}(\phi_1..\phi_k)$ & $\ln\frac{\phi_i}{\phi_k}$ & $\ln\sum_{j=1}^k e^{\eta_j}$ & $\frac{e^{\theta_i^\top x}}{\sum_{j=1}^k e^{\theta_j^\top x}}$ & Softmax 回归 \\
+非负整数计数 & 泊松 $\text{Poisson}(\lambda)$ & $\ln\lambda$ & $e^\eta$ & $e^{\theta^\top x} > 0$ & 泊松计数回归 \\
+\bottomrule
+\end{tabular}
+\caption{广义线性模型（GLM）四大核心成员指数族参数分解与假设函数同源对照表}
+\end{table}
+
+\subsection[【必补工业界盲区 1】分类与排序评估指标体系]{【必补工业界盲区 1】分类与排序评估指标：混淆矩阵、ROC/PR、手撕 AUC 与 GAUC}
+
+在正例率仅 $0.1\%$ 的反欺诈、罕见病筛查或广告 CTR 预估中，“全猜负类”即可骗取 $99.9\%$ 的准确率（Accuracy），故工业界采用基于\textbf{混淆矩阵}（真正例 $\text{TP}$、假正例 $\text{FP}$、假反例 $\text{FN}$、真反例 $\text{TN}$）与全阈值扫描的分层指标体系：
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt]
+    \item \textbf{固定阈值权衡}：查准率 $\text{Precision} = \frac{\text{TP}}{\text{TP}+\text{FP}}$（抓出的人里真阳占比）与查全率 $\text{Recall} = \text{TPR} = \frac{\text{TP}}{\text{TP}+\text{FN}}$（真阳被抓出的比例）呈跷跷板关系；综合指标 $F_1 = \frac{2PR}{P+R}$ 采用\textbf{调和平均}以严惩任一维度的短板。
+    \item \textbf{全阈值曲线（ROC vs PR）与极度不平衡陷阱}（图 \ref{fig:day04_roc_pr}）：ROC 以假正例率 $\text{FPR} = \frac{\text{FP}}{\text{FP}+\text{TN}}$ 为横轴、$\text{TPR}$ 为纵轴，两者各自在负类与正类\textbf{内部独立归一化}，故当负样本扩容 $50$ 倍时 ROC 曲线与 ROC-AUC 几乎不变；而 PR 曲线纵轴 $\text{Precision} = \frac{\text{TP}}{\text{TP}+\text{FP}}$ 分母混加正负类，海量负样本乘上微小 $\text{FPR}$ 也会涌出巨量假阳性 $\text{FP}$ 冲垮查准率，因此\textbf{极度不平衡任务必须联合监控 PR-AUC}。
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{build_fig/ch04_roc_pr_imbalance_and_auc_ranksum.png}
+\caption{正负打分分布不变、负样本扩容 50 倍（1:1 变 1:50）实测：ROC 保持稳定（左）而 PR 查准率大幅下坠（右）}
+\label{fig:day04_roc_pr}
+\end{figure}
+
+\begin{mathbox}[大厂头号手撕推导：AUC 的成对排序概率意义与 $O(N\log N)$ 秩和公式（Mann-Whitney U）]
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{概率物理意义}：设正样本集 $\mathcal{I}^+$ 共 $M$ 条，负样本集 $\mathcal{I}^-$ 共 $N_-$ 条（$N = M + N_-$）。ROC 曲线下面积在数学上严格等于\textbf{随机抽一对正负样本，正样本打分高于负样本记 $1$ 分、同分记 $0.5$ 分的期望概率}：
+    \[
+        \text{AUC} = P(s^+ > s^-) + \frac{1}{2}P(s^+ = s^-) = \frac{1}{M \cdot N_-}\sum_{i\in\mathcal{I}^+}\sum_{j\in\mathcal{I}^-}\left(\mathbb{I}[s_i > s_j] + \frac{1}{2}\mathbb{I}[s_i = s_j]\right).
+    \]
+    \item \textbf{$O(N\log N)$ 秩和闭式化简}：将全部 $N$ 条样本按打分\textbf{从小到大升序排列}赋名次 $1, 2, \dots, N$。无同分时，设 $M$ 个正样本名次依次为 $r_1 < r_2 < \dots < r_M$，则第 $k$ 个正样本前面共有 $r_k - 1$ 条样本，其中恰含前 $k - 1$ 个正样本，故它严格击败了 $(r_k - 1) - (k - 1) = r_k - k$ 个负样本。对 $k=1\dots M$ 求和得：
+    \[
+        \sum_{k=1}^{M}(r_k - k) = \sum_{k=1}^{M} r_k - \frac{M(M+1)}{2} \implies \text{AUC} = \frac{\sum_{i\in\mathcal{I}^+}\operatorname{rank}_i - \frac{M(M+1)}{2}}{M \cdot N_-}.
+    \]
+    当存在并列同分区间 $[L, R]$ 时，给区间内所有样本统一赋予\textbf{平均秩 $(L+R)/2$}，恰好等价于给区间内每一对同分正负样本计入 $0.5$ 分。
+\end{enumerate}
+\end{mathbox}
+
+\begin{interviewbox}[搜广推一面高频两连问：跨用户偏差 GAUC 与负样本下采样概率校准公式]
+\begin{enumerate}[leftmargin=1.6em, itemsep=3pt]
+    \item \textbf{为何推荐精排必看 GAUC}：全局 AUC 仅对单调变换不变（无法检验概率校准，全体预测乘 $0.2$ 时 AUC 不变但 LogLoss 与 \texttt{eCPM = pCTR * Bid} 严重失真），且易受不同用户基准活跃度干扰产生辛普森悖论（每位用户内部推荐全排反 $\text{AUC}_u = 0$，混算全局 AUC 却大于 $0$）。按有效用户曝光权重 $w_u$ 加权平均的 $\text{GAUC} = \frac{\sum_{u} w_u \text{AUC}_u}{\sum_{u} w_u}$ 才能真实度量个性化排序精度。
+    \item \textbf{负样本按保留率 $r \in (0, 1)$ 下采样后的线上概率校准}：保留全部正例、仅保留比例 $r$ 的负例会使训练集后验几率放大 $1/r$ 倍：$\frac{p_{\text{train}}}{1 - p_{\text{train}}} = \frac{1}{r}\frac{p_{\text{true}}}{1 - p_{\text{true}}}$。反解即得线上真实概率还原公式：
+    \[
+        p_{\text{true}}(x) = \frac{p_{\text{train}}(x)}{p_{\text{train}}(x) + \frac{1 - p_{\text{train}}(x)}{r}} \quad \Longleftrightarrow \quad z_{\text{true}}(x) = z_{\text{train}}(x) + \ln r,
+    \]
+    即在线性打分 Logit 层只需给截距项 $\theta_0$ 加上常数 $\ln r$ 即可零成本完成精确概率校准。
+\end{enumerate}
+\end{interviewbox}
+
+\subsection{零门槛保姆级 \texttt{NumPy} 手撕代码与实测结果}
+
+\begin{codenotebox}[零门槛保姆级函数与维度防坑词典]
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+    \item \textbf{\texttt{np.max(logits, axis=1, keepdims=True)}}：沿每行跨 $k$ 类取最大值并锁死形状 \texttt{(n, 1)}；若漏写 \texttt{keepdims=True} 退化为 \texttt{(n,)}，与 \texttt{(n, k)} 相减会直接触发广播维度报错。
+    \item \textbf{花式配对索引 \texttt{log\_probs[np.arange(n), y\_idx]}}：一次性取出每条样本在真实类别上的对数概率，形状 \texttt{(n,)}，配合 \texttt{Log-Sum-Exp} 彻底规避 \texttt{log(0) = -inf}。
+    \item \textbf{切勿混淆 \texttt{np.argsort} 与样本名次 \texttt{rank}}：\texttt{argsort} 返回的是“排在各名次上的原样本下标”，手撕 AUC 必须对排序后数组扫描并列区间赋 1-based 平均秩 \texttt{0.5 * ((left + 1) + right)}。
+\end{itemize}
+\end{codenotebox}
+
+\begin{lstlisting}[caption={Day 04 极简保姆级 \texttt{NumPy} 防溢出 Softmax 交叉熵与 $O(N\log N)$ 秩和法手撕 AUC}]
+import numpy as np
+
+
+def softmax_stable(logits):
+    """利用 Max-Shift 平移不变性实现防上溢批量 Softmax：输入 (n, k) -> 输出 (n, k)"""
+    logits = np.asarray(logits, dtype=np.float64)
+    row_max = np.max(logits, axis=1, keepdims=True)          # Shape: (n, 1)
+    exp_vals = np.exp(logits - row_max)                      # 指数 <= 0, Shape: (n, k)
+    return exp_vals / np.sum(exp_vals, axis=1, keepdims=True)
+
+
+def softmax_ce_loss_and_grad(X_aug, y_idx, Theta, reg_lambda=0.0):
+    """基于 Log-Sum-Exp 的多分类交叉熵损失与解析梯度（L2 正则放过第 0 行截距）"""
+    n, d_aug = X_aug.shape
+    k = Theta.shape[1]
+    logits = X_aug @ Theta                                   # Shape: (n, k)
+    row_max = np.max(logits, axis=1, keepdims=True)
+    lse = row_max + np.log(np.sum(np.exp(logits - row_max), axis=1, keepdims=True))
+    log_probs = logits - lse                                 # Shape: (n, k)
+
+    data_loss = -float(np.mean(log_probs[np.arange(n), y_idx]))
+    reg_loss = 0.5 * reg_lambda * float(np.sum(Theta[1:, :] ** 2))
+    probs = np.exp(log_probs)
+    Y_onehot = np.zeros((n, k), dtype=np.float64)
+    Y_onehot[np.arange(n), y_idx] = 1.0
+
+    I_reg = np.eye(d_aug, dtype=np.float64); I_reg[0, 0] = 0.0
+    grad = (X_aug.T @ (probs - Y_onehot)) / n + reg_lambda * (I_reg @ Theta)
+    return data_loss + reg_loss, grad
+
+
+def compute_auc_rank_sum(y_true, y_score):
+    """O(N log N) 秩和法手撕 ROC-AUC（支持并列打分平均秩与全正/全负边界拦截）"""
+    y_true = np.asarray(y_true, dtype=np.float64).ravel()
+    y_score = np.asarray(y_score, dtype=np.float64).ravel()
+    n_total = len(y_true)
+    m_pos = int(np.sum(y_true == 1.0))
+    n_neg = n_total - m_pos
+    if m_pos == 0 or n_neg == 0:
+        return None
+    order = np.argsort(y_score, kind="mergesort")
+    sorted_scores, sorted_labels = y_score[order], y_true[order]
+    ranks = np.empty(n_total, dtype=np.float64)
+    left = 0
+    while left < n_total:
+        right = left + 1
+        while right < n_total and sorted_scores[right] == sorted_scores[left]:
+            right += 1
+        ranks[left:right] = 0.5 * ((left + 1) + right)       # 并列同分赋 1-based 平均秩
+        left = right
+    pos_rank_sum = float(np.sum(ranks[sorted_labels == 1.0]))
+    return float((pos_rank_sum - m_pos * (m_pos + 1) / 2.0) / (m_pos * n_neg))
+\end{lstlisting}
+
+\textbf{沙盒零警告实测结果摘要}：(1) 输入 $\pm 1000$ 极端打分时 \texttt{softmax\_stable} 零溢出且每行概率和严格为 $1$，解析梯度与中心差分数值梯度相对误差低至 $4.84\times 10^{-10}$；(2) 三分类合成数据训练 $300$ 步损失从 $1.0986$ 降至 $0.1378$，准确率达 $98.33\%$；(3) 含多处正负同分测试集上，$O(N\log N)$ 秩和法与成对暴力定义结果均为 $0.875000$（绝对误差 $0.0$）；(4) 跨用户内部全排反实验复现全局混合 $\text{AUC} = 0.2500$ 虚高而 $\text{GAUC} = 0.0000$，且 $10\%$ 负采样下训练均值 $0.0917$ 经校准公式精确还原至真实 $\text{CTR} = 0.0100$。
+
+\subsection{Day 04 随堂分层水平检验习题（待提交答卷后合入精批）}
+
+\begin{homeworkbox}[Day 04 随堂水平检验四道分层题（提交答卷后在此归档原图与逐题精批）]
+\begin{enumerate}[leftmargin=1.6em, itemsep=4pt]
+    \item \textbf{直觉与费曼复述题}：(1) 解释为何在正负比 $1:100$ 的反欺诈或罕见病筛查中准确率失效，且 $\text{ROC-AUC} = 0.92$ 时上线报警仍可能被误报淹没，说明为何必须同时监控 PR 曲线；(2) 若把线上所有预测概率统一乘以 $0.2$，分析全局 $\text{AUC}$、$\text{LogLoss}$ 与广告出价 $\text{eCPM} = \text{pCTR}\times\text{Bid}$ 的变化，并阐述推荐精排为何必看 $\text{GAUC}$。
+    \item \textbf{核心公式无跳步推导题}：(1) 将泊松分布 $p(y;\lambda) = \frac{\lambda^y e^{-\lambda}}{y!}$ 化为指数族标准型，求 $b(y), T(y), \eta, a(\eta)$，验证 $a'(\eta) = a''(\eta) = \lambda$，并导出泊松回归假设函数 $h_\theta(x)$ 与负对数似然梯度；(2) 分 $i=y$ 与 $i\neq y$ 零跳步求多分类交叉熵偏导 $\frac{\partial \ell_{\text{ce}}(t, y)}{\partial t_i}$，并验证打分整体加常数 $c$ 对损失和梯度的不变性。
+    \item \textbf{\texttt{NumPy} 代码排错题}：针对 \texttt{np.max(logits, axis=1)} 漏写 \texttt{keepdims=True}、直接写 \texttt{ranks = np.argsort(y\_score) + 1} 混淆下标与名次且忽略同分平均秩、以及缺少全正/全负除零保护的 8 行待排错代码，逐一指出 3 处致命 Bug 并给出标准修复实现。
+    \item \textbf{算法岗面试真题追问}：原始正负比 $1:100$ 的 CTR 日志按负样本保留率 $r = 0.1$ 下采样训练后，(1) 分析不校准直接上线竞价的商业后果；(2) 从贝叶斯后验几率比零跳步推导校准公式 $p_{\text{true}} = \frac{p_{\text{train}}}{p_{\text{train}} + (1 - p_{\text{train}})/r}$ 及 Logit 层截距修正量 $+\ln r$。
+\end{enumerate}
+\end{homeworkbox}
